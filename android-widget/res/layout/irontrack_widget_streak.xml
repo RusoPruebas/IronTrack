@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget "Racha semanal" (2x2) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/streak_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/irontrack_widget_bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:letterSpacing="0.08"
+        android:text="IRONTRACK"
+        android:textColor="#F59E0B"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/streak_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="🔥 3"
+        android:textColor="#FFFFFF"
+        android:textSize="30sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/streak_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="semanas seguidas"
+        android:textColor="#A3A3A3"
+        android:textSize="11sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/streak_d0"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="L"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/streak_d1"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="M"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/streak_d2"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="X"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/streak_d3"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="J"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/streak_d4"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="V"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/streak_d5"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="S"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/streak_d6"
+            android:layout_width="0dp"
+            android:layout_height="20dp"
+            android:layout_marginLeft="1.5dp"
+            android:layout_marginRight="1.5dp"
+            android:layout_weight="1"
+            android:background="@drawable/irontrack_day_off"
+            android:gravity="center"
+            android:text="D"
+            android:textColor="#737373"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/streak_week"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="2 entrenos esta semana"
+        android:textColor="#D4D4D4"
+        android:textSize="11sp" />
+</LinearLayout>

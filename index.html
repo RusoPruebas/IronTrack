@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>IronTrack Pro - Rutinas de Gimnasio 100% Gratis</title>
+    <meta name="description" content="App completa de entrenamiento y seguimiento de gimnasio estilo Hevy y Strong con rutinas ilimitadas, más de 120 ejercicios, calculadora de discos, 1RM, cronómetro de descanso y estadísticas avanzadas." />
+    <meta property="og:title" content="IronTrack Pro - Rutinas de Gimnasio 100% Gratis" />
+    <meta property="og:description" content="App completa de entrenamiento y seguimiento de gimnasio estilo Hevy y Strong con rutinas ilimitadas, más de 120 ejercicios, calculadora de discos, 1RM, cronómetro de descanso y estadísticas avanzadas." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="IronTrack" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- Fuentes: se cargan sin bloquear. Si Google Fonts no responde (sin red, VPN...), la app arranca igual con la letra del sistema -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Syne:wght@700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <style>
+      html, body { background: #0a0a0a; color: #f5f5f5; }
+    </style>
+    <script>
+      // Diagnóstico de arranque: si la app no consigue mostrarse en 8 s, enseña el motivo en pantalla
+      (function () {
+        var errors = [];
+        function note(msg) { errors.push(String(msg).slice(0, 300)); }
+        window.addEventListener('error', function (e) { note((e.message || 'Error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); });
+        window.addEventListener('unhandledrejection', function (e) { note('Promesa: ' + (e.reason && (e.reason.message || e.reason))); });
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.children.length > 0) return;
+          var box = document.createElement('div');
+          box.style.cssText = 'position:fixed;inset:0;padding:24px;background:#0a0a0a;color:#f5f5f5;font:14px/1.5 sans-serif;overflow:auto;z-index:99999';
+          box.innerHTML = '<h2 style="color:#f59e0b;margin:0 0 8px">IronTrack no ha podido arrancar</h2>' +
+            '<p>Haz una captura de esta pantalla y pásasela a quien mantiene la app.</p>' +
+            '<pre style="white-space:pre-wrap;background:#171717;padding:12px;border-radius:12px;font-size:12px">' +
+            (errors.length ? errors.join('\n') : 'Sin errores registrados (la app sigue cargando o se quedó bloqueada).') +
+            '\n\nUA: ' + navigator.userAgent + '</pre>' +
+            '<button onclick="location.reload()" style="margin-top:12px;padding:10px 16px;border:0;border-radius:12px;background:#f59e0b;font-weight:700">Reintentar</button>';
+          document.body.appendChild(box);
+        }, 8000);
+      })();
+    </script>
+  </head>
+  <body class="bg-neutral-950 text-neutral-100 font-sans antialiased selection:bg-amber-400 selection:text-neutral-950">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

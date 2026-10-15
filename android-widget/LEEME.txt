@@ -1,0 +1,29 @@
+WIDGETS E ICONO DE IRONTRACK PARA ANDROID
+=========================================
+
+Incluye:
+  - 4 widgets: Hoy toca (4x2), Racha semanal (2x2), Botón Empezar (2x1)
+    y Último entreno + récord (4x1).
+  - El icono nuevo de la app (también el icono temático de Android 13+).
+  - La pantalla de carga con el logo.
+
+1. Copia esta carpeta (irontrack-widget) dentro de ~/irontrack
+   (la carpeta que tiene android/ y capacitor.config.json).
+   Si ya tenías una versión anterior, sustitúyela.
+
+2. Desde ~/irontrack ejecuta:
+      python3 irontrack-widget/instalar-widget.py
+
+   Copia el código Java junto a MainActivity, los diseños e iconos a
+   android/app/src/main/res, registra los widgets en AndroidManifest.xml y
+   el puente con la app en MainActivity. Guarda copia de lo que cambia
+   (*.antes-widget). Se puede ejecutar varias veces sin problema.
+
+3. Después, como siempre:
+      npx cap sync android
+      cd android && ./gradlew assembleDebug
+
+4. En el móvil: mantén pulsada la pantalla de inicio > Widgets > IronTrack.
+
+Solo hay que instalarlo una vez. Las próximas actualizaciones de la app
+(irontrack-pro-dist) no lo borran.

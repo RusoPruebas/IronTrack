@@ -1,0 +1,6 @@
+{
+  "name": "IronTrack Pro - Rutinas de Gimnasio 100% Gratis",
+  "description": "App completa de entrenamiento y seguimiento de gimnasio estilo Hevy y Strong con rutinas ilimitadas, más de 120 ejercicios, calculadora de discos, 1RM, cronómetro de descanso y estadísticas avanzadas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
