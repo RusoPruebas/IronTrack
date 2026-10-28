@@ -8,8 +8,17 @@ interface IronWidgetPlugin {
   update(options: { data: string }): Promise<void>;
   consumeAction(): Promise<{ action?: string }>;
   addListener(event: 'widgetAction', cb: (data: { action?: string }) => void): Promise<{ remove: () => void }>;
+  saveFile(options: { name: string; data: string; mode: 'downloads' | 'share'; mimeType?: string }): Promise<{
+    saved: 'downloads' | 'share';
+    name: string;
+  }>;
 }
 const IronWidget = registerPlugin<IronWidgetPlugin>('IronWidget');
+
+/** Guarda un archivo de texto desde el APK: en Descargas o con el menú de compartir */
+export function saveTextFile(name: string, data: string, mode: 'downloads' | 'share') {
+  return IronWidget.saveFile({ name, data, mode, mimeType: 'application/json' });
+}
 
 /**
  * Acciones lanzadas desde los widgets (p. ej. "start_today" = botón Empezar).

@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { X, Download, Upload, RotateCcw, Check, AlertCircle, ShieldCheck } from 'lucide-react';
 import { storage } from '../../utils/storage';
 import { Capacitor } from '@capacitor/core';
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
+import { saveTextFile } from '../../utils/widgetBridge';
 
 interface BackupModalProps {
   isOpen: boolean;
@@ -20,31 +19,23 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleExport = async () => {
+  const isNative = Capacitor.isNativePlatform();
+
+  const handleExport = async (mode: 'downloads' | 'share' = 'downloads') => {
     const dataStr = storage.exportAllData();
     const fileName = `irontrack-backup-${new Date().toISOString().split('T')[0]}.json`;
 
-    // En el APK no se puede descargar como en una web: se guarda el archivo y se abre el menú de compartir
-    if (Capacitor.isNativePlatform()) {
+    // En el APK no se puede descargar como en una web: lo guarda el código nativo de la app
+    if (isNative) {
       try {
-        const res = await Filesystem.writeFile({
-          path: fileName,
-          data: dataStr,
-          directory: Directory.Cache,
-          encoding: Encoding.UTF8,
-        });
-        await Share.share({
-          title: 'Copia de seguridad de IronTrack',
-          files: [res.uri],
-          dialogTitle: 'Guardar o enviar la copia',
-        });
+        const res = await saveTextFile(fileName, dataStr, mode);
+        if (res.saved === 'downloads') setImportStatus(`Guardado con éxito en Descargas: ${res.name}`);
       } catch (err) {
         const msg = String((err as Error)?.message || err);
-        if (/cancel/i.test(msg)) return;
         setImportStatus(
-          /not implemented|not available/i.test(msg)
-            ? 'Error: a esta versión del APK le falta el complemento para guardar archivos. Usa la copia en la nube (Más → Cuenta y copia).'
-            : 'Error: no se ha podido guardar el archivo.'
+          /not implemented|not available|saveFile/i.test(msg)
+            ? 'Error: falta actualizar el código de los widgets (ejecuta otra vez instalar-widget.py). Mientras, usa la copia en la nube.'
+            : `Error: ${msg}`
         );
       }
       return;
@@ -135,13 +126,24 @@ export const BackupModal: React.FC<BackupModalProps> = ({
               <h3 className="text-xs font-bold text-white">Exportar Todos mis Datos</h3>
               <p className="text-[11px] text-neutral-400">Descarga un archivo JSON con tus rutinas y récords.</p>
             </div>
-            <button
-              onClick={handleExport}
-              className="px-3.5 py-2 bg-neutral-800 hover:bg-amber-400 hover:text-neutral-950 text-neutral-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5 shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Descargar</span>
-            </button>
+            <div className="flex flex-col gap-1.5 shrink-0">
+              <button
+                onClick={() => handleExport('downloads')}
+                className="px-3.5 py-2 bg-neutral-800 hover:bg-amber-400 hover:text-neutral-950 text-neutral-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{isNative ? 'A Descargas' : 'Descargar'}</span>
+              </button>
+              {isNative && (
+                <button
+                  onClick={() => handleExport('share')}
+                  className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Compartir</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Import */}
