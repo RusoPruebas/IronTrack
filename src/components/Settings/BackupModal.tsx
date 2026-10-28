@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { X, Download, Upload, RotateCcw, Check, AlertCircle, ShieldCheck } from 'lucide-react';
 import { storage } from '../../utils/storage';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 
 interface BackupModalProps {
   isOpen: boolean;
@@ -17,13 +20,41 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const dataStr = storage.exportAllData();
+    const fileName = `irontrack-backup-${new Date().toISOString().split('T')[0]}.json`;
+
+    // En el APK no se puede descargar como en una web: se guarda el archivo y se abre el menú de compartir
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const res = await Filesystem.writeFile({
+          path: fileName,
+          data: dataStr,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+        });
+        await Share.share({
+          title: 'Copia de seguridad de IronTrack',
+          files: [res.uri],
+          dialogTitle: 'Guardar o enviar la copia',
+        });
+      } catch (err) {
+        const msg = String((err as Error)?.message || err);
+        if (/cancel/i.test(msg)) return;
+        setImportStatus(
+          /not implemented|not available/i.test(msg)
+            ? 'Error: a esta versión del APK le falta el complemento para guardar archivos. Usa la copia en la nube (Más → Cuenta y copia).'
+            : 'Error: no se ha podido guardar el archivo.'
+        );
+      }
+      return;
+    }
+
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `irontrack-backup-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

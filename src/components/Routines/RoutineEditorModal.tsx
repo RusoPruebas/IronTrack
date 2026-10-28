@@ -6,6 +6,8 @@ import { ExercisePickerModal } from '../LiveWorkout/ExercisePickerModal';
 import { NumericInput } from '../common/NumericInput';
 import { RepRangeInput } from '../common/RepRangeInput';
 import { CablePicker } from '../common/CablePicker';
+import { cleanSupersets, isLinkedWithNext, supersetLabels, toggleLinkWithNext } from '../../utils/supersets';
+import { Link2, Link2Off } from 'lucide-react';
 
 interface RoutineEditorModalProps {
   routine?: RoutineTemplate | null;
@@ -38,6 +40,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       repsMin?: number;
       repsMax?: number;
       cableId?: string;
+      supersetId?: string;
     }[]
   >(() =>
     (routine?.exercises || []).map((e) => ({
@@ -72,7 +75,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
   };
 
   const handleRemoveExercise = (index: number) => {
-    setRoutineExercises((prev) => prev.filter((_, i) => i !== index));
+    setRoutineExercises((prev) => cleanSupersets(prev.filter((_, i) => i !== index)));
   };
 
   const handleMoveExercise = (index: number, dir: -1 | 1) => {
@@ -81,7 +84,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       if (to < 0 || to >= prev.length) return prev;
       const next = [...prev];
       [next[index], next[to]] = [next[to], next[index]];
-      return next;
+      return cleanSupersets(next);
     });
   };
 
@@ -105,7 +108,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       description: description.trim() || undefined,
       folder: folder.trim() || 'Mis Rutinas',
       color,
-      exercises: routineExercises.map((ex) => ({
+      exercises: cleanSupersets(routineExercises).map((ex) => ({
         ...ex,
         notes: ex.notes?.trim() ? ex.notes.trim() : undefined,
       })),
@@ -226,11 +229,20 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <div className="space-y-2">
                 {routineExercises.map((item, idx) => {
                   const ex = allExercises.find((e) => e.id === item.exerciseId);
+                  const ssLabel = item.supersetId ? supersetLabels(routineExercises)[item.supersetId] : undefined;
+                  const linked = isLinkedWithNext(routineExercises, idx);
                   return (
+                    <React.Fragment key={`${item.exerciseId}-${idx}`}>
                     <div
-                      key={`${item.exerciseId}-${idx}`}
-                      className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2"
+                      className={`p-3 bg-neutral-950 border rounded-2xl space-y-2 ${
+                        ssLabel ? 'border-violet-500/50' : 'border-neutral-800'
+                      }`}
                     >
+                      {ssLabel && (
+                        <span className="inline-block text-[10px] font-bold uppercase tracking-wide text-violet-300 bg-violet-500/15 border border-violet-500/30 rounded-md px-1.5 py-px">
+                          Superserie {ssLabel}
+                        </span>
+                      )}
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="w-5 h-5 shrink-0 rounded-lg bg-neutral-800 text-neutral-400 font-mono text-[10px] flex items-center justify-center font-bold">
@@ -345,6 +357,23 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                         className="w-full bg-neutral-900 border border-neutral-800 focus:border-amber-400/60 rounded-lg px-2.5 py-1.5 text-[11px] text-neutral-200 placeholder-neutral-600 outline-none"
                       />
                     </div>
+                    {idx < routineExercises.length - 1 && (
+                      <div className="flex justify-center -my-1">
+                        <button
+                          type="button"
+                          onClick={() => setRoutineExercises((prev) => toggleLinkWithNext(prev, idx))}
+                          className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border ${
+                            linked
+                              ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
+                              : 'bg-neutral-900 text-neutral-500 border-neutral-800'
+                          }`}
+                        >
+                          {linked ? <Link2Off className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                          {linked ? 'Separar superserie' : 'Unir en superserie'}
+                        </button>
+                      </div>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </div>

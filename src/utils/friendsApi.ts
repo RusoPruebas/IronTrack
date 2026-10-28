@@ -1,4 +1,4 @@
-import { CompletedWorkout } from '../types/gym';
+import { CompletedWorkout, RoutineTemplate } from '../types/gym';
 import { supabase } from './supabaseClient';
 import { storage } from './storage';
 import { computeExerciseRanks, ExerciseRank, overallRank, OverallRank } from './exerciseRanks';
@@ -49,7 +49,40 @@ export interface WorkoutSummary {
   prs: { name: string; value: string }[];
   exercises: { name: string; sets: number; best: string }[];
   user?: PublicUser;
+  reactions?: Record<string, number>;
+  my_reactions?: string[];
+  comments?: WorkoutComment[];
 }
+
+export interface WorkoutComment {
+  id: string;
+  body: string;
+  created_at: string;
+  user: Pick<PublicUser, 'id' | 'display_name' | 'avatar'>;
+}
+
+export type WorkoutSocial = Pick<WorkoutSummary, 'reactions' | 'my_reactions' | 'comments'>;
+
+export interface InboxItem {
+  kind: 'reaction' | 'comment';
+  emoji?: string;
+  body?: string;
+  at: string;
+  workout_id: string;
+  title?: string | null;
+  user: Pick<PublicUser, 'id' | 'display_name' | 'avatar'>;
+}
+
+/** Rutina tal como la ven tus amigos */
+export interface SharedRoutine {
+  id: string;
+  title: string;
+  description?: string;
+  color?: string;
+  exercises: RoutineTemplate['exercises'];
+}
+
+export const REACTIONS = ['💪', '🔥', '👏', '😂', '🏆'];
 
 export interface DuelInvite {
   id: string;
@@ -69,6 +102,7 @@ export interface FriendsOverview {
 export interface FriendProfile extends PublicUser {
   records: ExerciseRank[];
   workouts: WorkoutSummary[];
+  routines?: SharedRoutine[];
 }
 
 // ---------- Sesión ----------
@@ -95,6 +129,8 @@ const ERRORS: Record<string, string> = {
   USER_NOT_FOUND: 'No existe ningún usuario con ese nombre.',
   SELF: 'Ese eres tú 😅',
   NOT_FRIENDS: 'Solo puedes ver a tus amigos.',
+  NOT_ALLOWED: 'No puedes hacer eso.',
+  EMPTY: 'Escribe algo primero.',
   TOO_MANY_REQUESTS: 'Has enviado demasiadas solicitudes. Espera un poco.',
   BACKUP_TOO_BIG: 'La copia es demasiado grande para subirla.',
 };
@@ -198,7 +234,27 @@ export function buildPublicStats(history = storage.getWorkoutHistory()) {
     lastWorkoutAt: history.reduce((m, w) => Math.max(m, w.endTime || w.startTime), 0) || undefined,
     base,
   };
-  return { summary, records: ranks };
+  // Rutinas que tus amigos pueden ver y copiar (sin pesos: cada uno pone los suyos)
+  const routines: SharedRoutine[] = storage
+    .getRoutines()
+    .slice(0, 30)
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      description: r.description?.slice(0, 200),
+      color: r.color,
+      exercises: r.exercises.slice(0, 25).map((e) => ({
+        exerciseId: e.exerciseId,
+        targetSets: e.targetSets,
+        defaultReps: e.defaultReps,
+        restSeconds: e.restSeconds,
+        notes: e.notes,
+        repsMin: e.repsMin,
+        repsMax: e.repsMax,
+        supersetId: e.supersetId,
+      })),
+    }));
+  return { summary, records: ranks, routines };
 }
 
 function fmtSet(weight: number, reps: number) {
@@ -348,6 +404,18 @@ export const friendsApi = {
   feed(limit = 30): Promise<WorkoutSummary[]> {
     return rpc('friends_feed', { p_token: token(), p_limit: limit });
   },
+  react(ownerId: string, workoutId: string, emoji: string): Promise<WorkoutSocial> {
+    return rpc('react_toggle', { p_token: token(), p_owner: ownerId, p_workout_id: workoutId, p_emoji: emoji });
+  },
+  comment(ownerId: string, workoutId: string, body: string): Promise<WorkoutSocial> {
+    return rpc('comment_add', { p_token: token(), p_owner: ownerId, p_workout_id: workoutId, p_body: body });
+  },
+  hideComment(commentId: string): Promise<WorkoutSocial> {
+    return rpc('comment_hide', { p_token: token(), p_comment: commentId });
+  },
+  inbox(): Promise<InboxItem[]> {
+    return rpc('social_inbox', { p_token: token() });
+  },
   hideWorkout(workoutId: string): Promise<void> {
     return rpc('hide_workout', { p_token: token(), p_workout_id: workoutId });
   },
@@ -371,14 +439,14 @@ export const friendsApi = {
   async syncStats(): Promise<void> {
     if (!readAccount()) return;
     const history = storage.getWorkoutHistory();
-    const { summary, records } = buildPublicStats(history);
+    const { summary, records, routines } = buildPublicStats(history);
     const synced = readSynced();
     const sorted = [...history].sort((a, b) => (b.endTime || b.startTime) - (a.endTime || a.startTime));
     // Primera vez: solo los últimos 10 para no llenar la actividad de golpe
     const pending = (synced ? sorted.filter((w) => !synced.has(w.id)) : sorted.slice(0, 10)).slice(0, 60);
     await rpc('sync_stats', {
       p_token: token(),
-      p_stats: { summary, records },
+      p_stats: { summary, records, routines },
       p_summaries: pending.map(summarizeWorkout),
     });
     try {

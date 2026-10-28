@@ -16,7 +16,7 @@ import {
 import { LIFT_BENCHMARKS, TIER_CONFIG } from '../../utils/ranks';
 import { AuthPanel } from './AuthPanel';
 import { FriendProfileModal } from './FriendProfileModal';
-import { refreshOverview, useMe, useOverview } from './friendsStore';
+import { markInboxSeen, refreshOverview, unseenInbox, useMe, useOverview } from './friendsStore';
 import { Avatar, ErrorBox, FeedCard, OverallChip } from './shared';
 
 interface Props {
@@ -64,6 +64,12 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
     if (me && !liveDuel) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.id, liveDuel]);
+
+  // Al abrir Actividad, las novedades se dan por vistas (se quedan marcadas mientras estás en la pestaña)
+  const newInbox = unseenInbox(overview);
+  useEffect(() => {
+    if (section === 'feed' && newInbox > 0) markInboxSeen();
+  }, [section, newInbox]);
 
   useEffect(() => {
     if (section === 'feed' && me) {
@@ -307,6 +313,9 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
           >
             <Icon className="w-3.5 h-3.5" />
             {label}
+            {id === 'feed' && newInbox > 0 && (
+              <span className="min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-4">{newInbox}</span>
+            )}
           </button>
         ))}
       </div>
@@ -412,8 +421,26 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
               Aquí saldrán tus entrenos y los de tus amigos cuando los terminéis.
             </div>
           )}
+          {(overview?.inbox.length || 0) > 0 && (
+            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-2">
+              <p className="text-xs font-bold text-white">Novedades en tus entrenos</p>
+              {overview!.inbox.slice(0, 6).map((i, k) => (
+                <div key={k} className="flex items-start gap-2 text-xs">
+                  <span className="text-base leading-none">{i.user.avatar}</span>
+                  <p className="min-w-0 flex-1 text-neutral-300">
+                    <b className="text-white">{i.user.display_name}</b>{' '}
+                    {i.kind === 'reaction' ? `reaccionó ${i.emoji}` : `comentó: “${i.body}”`}
+                    {i.title ? <span className="text-neutral-500"> en {i.title}</span> : null}
+                    <span className="block text-[10px] text-neutral-500">
+                      {timeAgo(i.at)}
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
           {feed?.map((w) => (
-            <FeedCard key={`${w.user?.id}_${w.workout_id}`} w={w} />
+            <FeedCard key={`${w.user?.id}_${w.workout_id}`} w={w} meId={me.id} />
           ))}
         </div>
       )}
@@ -429,6 +456,7 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
             setOpenFriend(null);
             refreshOverview();
           }}
+          onRoutineCopied={onDataChanged}
         />
       )}
     </div>

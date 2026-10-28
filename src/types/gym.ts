@@ -77,7 +77,8 @@ export interface WorkoutSet {
   type: SetType;
   weight: number; // in kg
   reps: number;
-  rpe?: number; // 6-10 Rate of Perceived Exertion
+  rpe?: number; // (antiguo) 6-10 esfuerzo percibido
+  rir?: number; // Repeticiones en reserva: 0 = al fallo
   completed: boolean;
   previousWeight?: number;
   previousReps?: number;
@@ -94,6 +95,7 @@ export interface WorkoutExercise {
   repsMin?: number; // Rango objetivo (ej. 8–12)
   repsMax?: number;
   cableId?: string; // Polea concreta usada (solo ejercicios de polea)
+  supersetId?: string; // Superserie: mismo id = se hacen seguidos
 }
 
 // Una polea/máquina concreta del gimnasio (dos poleas pueden no pesar igual)
@@ -146,6 +148,7 @@ export interface RoutineTemplate {
     repsMin?: number; // Rango objetivo; si solo hay un número, repsMin = repsMax
     repsMax?: number;
     cableId?: string;
+    supersetId?: string;
   }[];
   color?: string;
   isPreset?: boolean;

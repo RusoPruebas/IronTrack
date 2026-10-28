@@ -56,6 +56,7 @@ export function buildFromRoutineItem(reItem: RoutineExercise, exercise: Exercise
     repsMin,
     repsMax,
     cableId,
+    supersetId: reItem.supersetId,
   };
 }
 

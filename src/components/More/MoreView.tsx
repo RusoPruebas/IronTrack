@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Layers, Bell, LayoutGrid, Download, ChevronRight, Smartphone, X, Share, PlusSquare, Cloud } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
+import { APP_VERSION_NAME } from '../../version';
 
 interface MoreViewProps {
   onOpenExercises: () => void;
@@ -149,6 +150,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
         subtitle="Cómo tener la app en la pantalla de inicio"
         onClick={() => setShowInstall(true)}
       />
+      <p className="pt-2 text-center text-[11px] text-neutral-600">IronTrack Pro · versión {APP_VERSION_NAME}</p>
     </div>
 
     {showInstall && <InstallGuide onClose={() => setShowInstall(false)} />}

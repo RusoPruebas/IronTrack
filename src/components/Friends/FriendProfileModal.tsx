@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Swords, UserMinus, Loader2 } from 'lucide-react';
+import { X, Swords, UserMinus, Loader2, CopyPlus, Check } from 'lucide-react';
+import { storage } from '../../utils/storage';
+import { SharedRoutine } from '../../utils/friendsApi';
 import { buildPublicStats, FriendProfile, friendsApi, FriendsError, PublicUser, timeAgo } from '../../utils/friendsApi';
 import { ExerciseRank, rankValueText } from '../../utils/exerciseRanks';
 import { TIER_CONFIG } from '../../utils/ranks';
@@ -11,6 +13,8 @@ interface Props {
   onClose: () => void;
   onChallenge: (friend: PublicUser) => void;
   onRemoved: () => void;
+  /** Se ha copiado una rutina (para refrescar la lista de rutinas) */
+  onRoutineCopied?: () => void;
 }
 
 type Outcome = 1 | 0 | -1;
@@ -48,7 +52,35 @@ const Cell: React.FC<{ r?: ExerciseRank; win: boolean; align: 'left' | 'right' }
   );
 };
 
-export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallenge, onRemoved }) => {
+export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallenge, onRemoved, onRoutineCopied }) => {
+  const [copied, setCopied] = useState<Record<string, string>>({});
+  const allExercises = useMemo(() => storage.getExercises(), []);
+  const exName = (id: string) => allExercises.find((e) => e.id === id)?.name;
+
+  const copyRoutine = (r: SharedRoutine) => {
+    const known = r.exercises.filter((e) => exName(e.exerciseId));
+    const skipped = r.exercises.length - known.length;
+    // Las superseries se renombran para que no choquen con las tuyas
+    const ssMap: Record<string, string> = {};
+    storage.saveRoutine({
+      id: `routine_${Date.now()}`,
+      title: r.title,
+      description: r.description,
+      folder: `De ${friend.display_name}`,
+      color: r.color || '#f59e0b',
+      exercises: known.map((e) => ({
+        ...e,
+        defaultWeight: 0,
+        supersetId: e.supersetId ? (ssMap[e.supersetId] ||= `ss_${Math.random().toString(36).slice(2, 9)}`) : undefined,
+      })),
+    });
+    setCopied((c) => ({
+      ...c,
+      [r.id]: skipped > 0 ? `Copiada (sin ${skipped} ejercicio${skipped > 1 ? 's' : ''} personalizado${skipped > 1 ? 's' : ''})` : 'Copiada a tus rutinas',
+    }));
+    onRoutineCopied?.();
+  };
+
   const [profile, setProfile] = useState<FriendProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onlyCommon, setOnlyCommon] = useState(true);
@@ -226,13 +258,49 @@ export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallen
               </p>
             </div>
 
+            {/* Sus rutinas */}
+            {(profile.routines?.length || 0) > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-white">Sus rutinas</h3>
+                {profile.routines!.map((r) => (
+                  <div key={r.id} className="p-3 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color || '#f59e0b' }} />
+                          <span className="truncate">{r.title}</span>
+                        </p>
+                        <p className="text-[11px] text-neutral-500">{r.exercises.length} ejercicios</p>
+                      </div>
+                      <button
+                        onClick={() => copyRoutine(r)}
+                        disabled={!!copied[r.id]}
+                        className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                          copied[r.id] ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-400 text-neutral-950'
+                        }`}
+                      >
+                        {copied[r.id] ? <Check className="w-4 h-4" /> : <CopyPlus className="w-4 h-4" />}
+                        {copied[r.id] ? 'Copiada' : 'Copiar'}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-neutral-400 leading-relaxed">
+                      {r.exercises
+                        .map((e) => `${e.targetSets}× ${exName(e.exerciseId) || 'Ejercicio personalizado'}`)
+                        .join(' · ')}
+                    </p>
+                    {copied[r.id] && <p className="text-[11px] text-emerald-300">{copied[r.id]}. Pon tus pesos al empezar.</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Últimos entrenos */}
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-white">Últimos entrenos</h3>
               {profile.workouts.length === 0 ? (
                 <p className="text-xs text-neutral-500">Todavía no ha compartido entrenos.</p>
               ) : (
-                profile.workouts.slice(0, 8).map((w) => <FeedCard key={w.workout_id} w={w} showUser={false} />)
+                profile.workouts.slice(0, 8).map((w) => <FeedCard key={w.workout_id} w={w} showUser={false} ownerId={friend.id} />)
               )}
             </div>
           </>

@@ -75,6 +75,20 @@ const ESTIMATED: Record<string, { base: string; factor: number }> = {
   ex_smith_row: { base: 'barbell_row', factor: 1.0 },
   ex_dumbbell_row_unilateral: { base: 'barbell_row', factor: 0.53 },
   ex_chest_supported_db_row: { base: 'barbell_row', factor: 0.4 },
+  // Nuevos
+  ex_decline_bench_press_barbell: { base: 'bench_press', factor: 1.05 },
+  ex_reverse_grip_bench_press: { base: 'bench_press', factor: 0.9 },
+  ex_floor_press: { base: 'bench_press', factor: 0.85 },
+  ex_straight_bar_curl: { base: 'bench_press', factor: 0.45 },
+  ex_concentration_curl: { base: 'bench_press', factor: 0.2 },
+  ex_sumo_deadlift: { base: 'deadlift', factor: 1.0 },
+  ex_trap_bar_deadlift: { base: 'deadlift', factor: 1.05 },
+  ex_rack_pull: { base: 'deadlift', factor: 1.15 },
+  ex_stiff_leg_deadlift: { base: 'deadlift', factor: 0.7 },
+  ex_power_clean: { base: 'deadlift', factor: 0.55 },
+  ex_seated_barbell_press: { base: 'overhead_press', factor: 0.95 },
+  ex_standing_dumbbell_press: { base: 'overhead_press', factor: 0.4 },
+  ex_z_press: { base: 'overhead_press', factor: 0.85 },
 };
 
 // Repeticiones máximas a peso corporal: [principiante, intermedio, avanzado, élite, titán]
@@ -86,10 +100,24 @@ const REP_STANDARDS: Record<string, Record<Gender, number[]>> = {
   ex_bench_dips: { male: [5, 15, 25, 40, 55], female: [3, 10, 18, 28, 40] },
   ex_hanging_leg_raise: { male: [3, 10, 18, 25, 35], female: [2, 7, 13, 20, 28] },
   ex_nordic_curls: { male: [1, 3, 6, 10, 15], female: [1, 2, 4, 7, 11] },
+  ex_triceps_dips: { male: [3, 10, 20, 30, 40], female: [1, 4, 10, 18, 25] },
+  ex_diamond_pushups: { male: [3, 12, 25, 40, 55], female: [1, 6, 14, 24, 35] },
+  ex_inverted_row: { male: [3, 10, 18, 25, 35], female: [1, 6, 12, 18, 25] },
+  ex_incline_pushups: { male: [8, 25, 40, 60, 80], female: [4, 15, 28, 42, 60] },
+  ex_decline_pushups: { male: [3, 15, 28, 42, 60], female: [1, 7, 15, 25, 38] },
+  ex_toes_to_bar: { male: [1, 5, 12, 20, 30], female: [1, 3, 8, 14, 22] },
 };
 
 // Ejercicios que no tiene sentido puntuar (tiempo, asistencia, cardio)
-const UNRANKED = new Set(['ex_plank', 'ex_assisted_dip_machine', 'ex_farmers_walk']);
+const UNRANKED = new Set([
+  'ex_plank',
+  'ex_assisted_dip_machine',
+  'ex_assisted_pullup_machine',
+  'ex_farmers_walk',
+  'ex_suitcase_carry',
+  'ex_side_plank',
+  'ex_dead_hang',
+]);
 
 const BASE_BY_EXERCISE: Record<string, string> = Object.fromEntries(
   LIFT_BENCHMARKS.map((b) => [b.defaultExerciseId, b.id])

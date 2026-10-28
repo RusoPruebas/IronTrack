@@ -51,6 +51,7 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ onStartW
         sets,
         notes: we.notes,
         routineNotes: we.routineNotes,
+        supersetId: we.supersetId,
         restSeconds: we.restSeconds ?? 90,
         repsMin: we.repsMin,
         repsMax: we.repsMax,

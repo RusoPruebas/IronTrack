@@ -2,6 +2,10 @@ import { Exercise, RoutineTemplate, CompletedWorkout, ActiveWorkout, PersonalRec
 import { DEFAULT_EXERCISES } from '../data/defaultExercises';
 import { DEFAULT_TEMPLATES } from '../data/defaultTemplates';
 
+import { exerciseVideos } from './exerciseVideos';
+
+const DEFAULT_IDS = new Set(DEFAULT_EXERCISES.map((e) => e.id));
+
 const KEYS = {
   CUSTOM_EXERCISES: 'irontrack_custom_exercises',
   ROUTINES: 'irontrack_routines',
@@ -66,7 +70,15 @@ export class StorageService {
   getExercises(): Exercise[] {
     try {
       const customStr = localStorage.getItem(KEYS.CUSTOM_EXERCISES);
-      const custom: Exercise[] = customStr ? JSON.parse(customStr) : [];
+      let custom: Exercise[] = customStr ? JSON.parse(customStr) : [];
+      // Versiones antiguas copiaban un ejercicio de la lista al cambiarle el vídeo y salía repetido:
+      // el vídeo se pasa a su sitio y se quita la copia
+      const dupes = custom.filter((c) => DEFAULT_IDS.has(c.id));
+      if (dupes.length > 0) {
+        exerciseVideos.migrateFromCustomExercises(dupes);
+        custom = custom.filter((c) => !DEFAULT_IDS.has(c.id));
+        localStorage.setItem(KEYS.CUSTOM_EXERCISES, JSON.stringify(custom));
+      }
       return [...DEFAULT_EXERCISES, ...custom];
     } catch {
       return DEFAULT_EXERCISES;
@@ -347,7 +359,7 @@ export class StorageService {
   }
 
   // Get full array of previous sets for an exercise from the most recent workout (set by set)
-  getPreviousSetsForExercise(exerciseId: string, cableId?: string | null): { weight: number; reps: number; type?: any }[] {
+  getPreviousSetsForExercise(exerciseId: string, cableId?: string | null): { weight: number; reps: number; type?: any; rir?: number }[] {
     const history = this.getWorkoutHistory();
     for (const workout of history) {
       const matchedEx = workout.exercises.find(e => sameExercise(e, exerciseId, cableId));
@@ -358,6 +370,7 @@ export class StorageService {
             weight: s.weight,
             reps: s.reps,
             type: s.type,
+            rir: s.rir ?? (typeof s.rpe === 'number' ? Math.max(0, Math.round(10 - s.rpe)) : undefined),
           }));
         }
       }

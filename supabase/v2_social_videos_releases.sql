@@ -1,0 +1,11 @@
+-- IronTrack 2.0 · Referencia de lo añadido en Supabase (ya aplicado en el proyecto)
+--  * exercise_videos + videos_list / video_set: vídeos de técnica compartidos por el grupo
+--  * workout_reactions / workout_comments + react_toggle, comment_add, comment_hide, social_inbox
+--  * friends_feed y friend_profile devuelven reacciones, comentarios y rutinas (stats->'routines')
+--  * app_releases + latest_release y bucket público "apk": aviso de versión nueva en el APK
+--
+-- Para publicar una versión nueva del APK:
+--   1. Storage → apk → sube el archivo con el nombre exacto irontrack.apk (sustituye al anterior)
+--   2. Añade la fila:  insert into app_releases (version_code, version_name, notes)
+--                      values (3, '2.1', 'Qué hay de nuevo');
+--   3. En el código, sube APP_VERSION_CODE (src/version.ts) al mismo número antes de compilar.

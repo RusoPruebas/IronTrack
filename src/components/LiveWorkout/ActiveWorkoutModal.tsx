@@ -38,6 +38,9 @@ import { NumericInput } from '../common/NumericInput';
 import { notificationService } from '../../utils/notificationService';
 import { CablePicker } from '../common/CablePicker';
 import { buildFreshExercise, cableFilterFor } from '../../utils/workoutBuilder';
+import { cleanSupersets, isLinkedWithNext, supersetLabels, toggleLinkWithNext } from '../../utils/supersets';
+import { weightIncrement } from '../../utils/progression';
+import { Link2, Link2Off } from 'lucide-react';
 import { formatRepRange, getProgressionSuggestion, ProgressionSuggestion } from '../../utils/progression';
 
 const REST_TIMER_KEY = 'irontrack_rest_timer';
@@ -147,7 +150,8 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   }, [prToast]);
 
   // Persist workout changes
-  const updateWorkout = (updated: ActiveWorkout) => {
+  const updateWorkout = (raw: ActiveWorkout) => {
+    const updated = { ...raw, exercises: cleanSupersets(raw.exercises) };
     setWorkout(updated);
     storage.saveActiveWorkout(updated);
   };
@@ -171,10 +175,13 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggestionKey]);
   const [appliedSuggestions, setAppliedSuggestions] = useState<Record<string, boolean>>({});
+  const [showRirHelp, setShowRirHelp] = useState<string | null>(null);
 
   if (!isOpen || !workout) return null;
 
-  // Columnas: serie | anterior | kg | reps | rpe | ✓ | borrar
+  const ssLabels = supersetLabels(workout.exercises);
+
+  // Columnas: serie | anterior | kg | reps | rir | ✓ | borrar
   const setGridClass = 'grid grid-cols-[1.75rem_minmax(0,1fr)_3.75rem_3.25rem_2.5rem_2.25rem_1.25rem] gap-1.5';
 
   const formatElapsed = (sec: number) => {
@@ -255,6 +262,30 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   };
 
   // Add Set to exercise matching previous series
+  // Drop set: serie extra justo después, con ~20 % menos de peso y sin descanso
+  const handleAddDropSet = (exId: string) => {
+    const ex = workout.exercises.find((e) => e.id === exId);
+    if (!ex) return;
+    const last = ex.sets[ex.sets.length - 1];
+    const step = weightIncrement(ex.exercise.equipment, last?.weight || 0);
+    const dropped = last && last.weight > 0 ? Math.max(0, Math.round((last.weight * 0.8) / step) * step) : 0;
+    const newSet: WorkoutSet = {
+      id: `s_${Date.now()}_d${ex.sets.length + 1}`,
+      type: 'dropset',
+      weight: dropped,
+      reps: last?.reps || 10,
+      completed: false,
+    };
+    updateWorkout({
+      ...workout,
+      exercises: workout.exercises.map((e) => (e.id === exId ? { ...e, sets: [...e.sets, newSet] } : e)),
+    });
+  };
+
+  const handleToggleSuperset = (index: number) => {
+    updateWorkout({ ...workout, exercises: toggleLinkWithNext(workout.exercises, index) });
+  };
+
   const handleAddSet = (exId: string) => {
     const ex = workout.exercises.find((e) => e.id === exId);
     if (!ex) return;
@@ -386,8 +417,14 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
 
     // If checked, trigger rest timer and sync with live duel if active
     if (willBeCompleted) {
-      const restTime = ex?.restSeconds ?? 90;
-      startRest(restTime);
+      // Sin descanso entre las series de un drop set ni entre ejercicios de una superserie
+      const exIdx = workout.exercises.findIndex((e) => e.id === exId);
+      const nextSet = ex?.sets[ex.sets.findIndex((s) => s.id === setId) + 1];
+      const goesToDrop = nextSet?.type === 'dropset' && !nextSet.completed;
+      const goesToSuperset = isLinkedWithNext(workout.exercises, exIdx);
+      if (!goesToDrop && !goesToSuperset) {
+        startRest(ex?.restSeconds ?? 90);
+      }
 
       if (ex) checkLivePersonalRecord(ex, set);
 
@@ -554,9 +591,11 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           </div>
         ) : (
           workout.exercises.map((exItem, exIndex) => (
+            <React.Fragment key={exItem.id}>
             <div
-              key={exItem.id}
-              className="bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-5 shadow-lg space-y-3"
+              className={`bg-neutral-900 border rounded-3xl p-3 sm:p-5 shadow-lg space-y-3 ${
+                exItem.supersetId && ssLabels[exItem.supersetId] ? 'border-violet-500/50' : 'border-neutral-800'
+              }`}
             >
               {/* Exercise Card Header */}
               <div className="flex items-start justify-between gap-2">
@@ -565,6 +604,11 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                     {exIndex + 1}
                   </div>
                   <div className="min-w-0">
+                    {exItem.supersetId && ssLabels[exItem.supersetId] && (
+                      <span className="inline-block mb-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-300 bg-violet-500/15 border border-violet-500/30 rounded-md px-1.5 py-px">
+                        Superserie {ssLabels[exItem.supersetId]}
+                      </span>
+                    )}
                     <h3 className="text-[15px] font-bold text-white leading-tight break-words">
                       {exItem.exercise.name}
                     </h3>
@@ -689,12 +733,24 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
 
               {/* Series (rejilla compacta que cabe en móvil sin desplazar) */}
               <div className="space-y-1">
+                {showRirHelp === exItem.id && (
+                  <p className="text-[11px] text-neutral-400 bg-neutral-950/70 border border-neutral-800 rounded-lg px-2.5 py-1.5">
+                    <b className="text-neutral-200">RIR</b> = repeticiones que te quedaban en la recámara. 0 = al fallo,
+                    2 = podías hacer 2 más. Es opcional; si lo apuntas, la sugerencia de peso lo tiene en cuenta.
+                  </p>
+                )}
                 <div className={`${setGridClass} text-[10px] text-neutral-500 font-semibold uppercase tracking-wide px-0.5`}>
                   <span className="text-center">Serie</span>
                   <span className="text-center">Anterior</span>
                   <span className="text-center">Kg</span>
                   <span className="text-center">Reps</span>
-                  <span className="text-center">RPE</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRirHelp((v) => (v === exItem.id ? null : exItem.id))}
+                    className="text-center uppercase underline decoration-dotted underline-offset-2"
+                  >
+                    RIR
+                  </button>
                   <span className="text-center">
                     <Check className="w-3.5 h-3.5 inline" />
                   </span>
@@ -788,29 +844,29 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                         className={inputClass}
                       />
 
-                      {/* RPE */}
+                      {/* RIR: repeticiones que te quedaban (0 = al fallo) */}
                       <select
-                        value={set.rpe || ''}
+                        value={
+                          set.rir ?? (typeof set.rpe === 'number' ? Math.max(0, Math.round(10 - set.rpe)) : '')
+                        }
                         onChange={(e) =>
                           handleUpdateSet(
                             exItem.id,
                             set.id,
-                            'rpe',
-                            e.target.value ? parseFloat(e.target.value) : undefined
+                            'rir',
+                            e.target.value === '' ? undefined : parseInt(e.target.value, 10)
                           )
                         }
-                        aria-label="RPE"
+                        aria-label="Repeticiones en reserva (RIR)"
                         className="w-full h-9 bg-neutral-950 border border-neutral-800 text-neutral-400 text-[11px] rounded-lg px-0 text-center font-mono outline-none appearance-none"
                       >
                         <option value="">-</option>
-                        <option value="6">6</option>
-                        <option value="7">7</option>
-                        <option value="7.5">7.5</option>
-                        <option value="8">8</option>
-                        <option value="8.5">8.5</option>
-                        <option value="9">9</option>
-                        <option value="9.5">9.5</option>
-                        <option value="10">10</option>
+                        <option value="0">0</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5+</option>
                       </select>
 
                       {/* Completar */}
@@ -842,21 +898,54 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
 
               {/* Add Set Button */}
               <div className="pt-2 flex items-center justify-between">
-                <button
-                  onClick={() => handleAddSet(exItem.id)}
-                  className="px-3.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 active:scale-95 text-neutral-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Añadir Serie</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleAddSet(exItem.id)}
+                    className="px-3.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 active:scale-95 text-neutral-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Añadir Serie</span>
+                  </button>
+                  <button
+                    onClick={() => handleAddDropSet(exItem.id)}
+                    className="px-2.5 py-1.5 bg-purple-500/15 hover:bg-purple-500/25 active:scale-95 text-purple-300 text-xs font-semibold rounded-xl inline-flex items-center gap-1 transition"
+                    title="Añadir drop set: misma serie con menos peso y sin descanso"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Drop</span>
+                  </button>
+                </div>
 
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-neutral-500">
-                    Descanso: {exItem.restSeconds || 90}s
+                    {isLinkedWithNext(workout.exercises, exIndex) ? 'Sin descanso' : `Descanso: ${exItem.restSeconds || 90}s`}
                   </span>
                 </div>
               </div>
             </div>
+            {exIndex < workout.exercises.length - 1 && (
+              <div className="flex justify-center -my-1.5">
+                <button
+                  onClick={() => handleToggleSuperset(exIndex)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border transition ${
+                    isLinkedWithNext(workout.exercises, exIndex)
+                      ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
+                      : 'bg-neutral-950 text-neutral-500 border-neutral-800 hover:text-neutral-300'
+                  }`}
+                >
+                  {isLinkedWithNext(workout.exercises, exIndex) ? (
+                    <>
+                      <Link2Off className="w-3.5 h-3.5" /> Separar superserie
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-3.5 h-3.5" /> Unir en superserie
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+            </React.Fragment>
           ))
         )}
 

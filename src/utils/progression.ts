@@ -52,7 +52,7 @@ export interface ProgressionSuggestion {
  */
 export function getProgressionSuggestion(params: {
   equipment: EquipmentType;
-  prevSets: { weight: number; reps: number; type?: string }[];
+  prevSets: { weight: number; reps: number; type?: string; rir?: number }[];
   repsMin?: number;
   repsMax?: number;
 }): ProgressionSuggestion | null {
@@ -87,18 +87,39 @@ export function getProgressionSuggestion(params: {
   const atTopWeight = working.filter((s) => s.weight === topWeight);
   const allAtTop = atTopWeight.every((s) => s.reps >= top);
 
+  // Reps en reserva (RIR) de las series con el peso más alto, si las apuntaste
+  const rirs = atTopWeight.map((s) => s.rir).filter((r): r is number => typeof r === 'number');
+  const minRir = rirs.length === atTopWeight.length && rirs.length > 0 ? Math.min(...rirs) : null;
+  const step = weightIncrement(equipment, topWeight);
+
   if (allAtTop) {
-    const next = topWeight + weightIncrement(equipment, topWeight);
+    // Si aún te sobraban 3 o más reps en todas las series, el salto puede ser doble
+    const big = minRir !== null && minRir >= 3;
+    const next = topWeight + step * (big ? 2 : 1);
     return {
       kind: 'increase',
       weight: next,
       reps: bottom,
       title: `Sube a ${fmt(next)} kg`,
-      detail: `La última vez llegaste a ${top} reps con ${fmt(topWeight)} kg en todas las series. Empieza con ${bottom} reps.`,
+      detail: big
+        ? `Llegaste a ${top} reps con ${fmt(topWeight)} kg y aún te sobraban ${minRir}+ (RIR). Puedes dar un salto mayor.`
+        : `La última vez llegaste a ${top} reps con ${fmt(topWeight)} kg en todas las series. Empieza con ${bottom} reps.`,
     };
   }
 
   const failedBottom = atTopWeight.some((s) => s.reps < bottom);
+
+  // No llegaste al tope de reps pero te sobraban muchas: el peso se te queda corto
+  if (!failedBottom && minRir !== null && minRir >= 3) {
+    const next = topWeight + step;
+    return {
+      kind: 'increase',
+      weight: next,
+      reps: bottom,
+      title: `Sube a ${fmt(next)} kg`,
+      detail: `Con ${fmt(topWeight)} kg te sobraban ${minRir}+ reps (RIR) en todas las series: el peso se te queda corto.`,
+    };
+  }
   if (failedBottom) {
     return {
       kind: 'hold',
@@ -110,6 +131,9 @@ export function getProgressionSuggestion(params: {
   return {
     kind: 'reps',
     title: `Mantén ${fmt(topWeight)} kg y suma reps`,
-    detail: `Cuando hagas ${top} reps en todas las series, toca subir peso.`,
+    detail:
+      minRir === 0
+        ? `Llegaste al fallo (RIR 0). Mantén el peso y busca ${top} reps en todas las series.`
+        : `Cuando hagas ${top} reps en todas las series, toca subir peso.`,
   };
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Play, ExternalLink, Sparkles, AlertTriangle, CheckCircle2, Search, Edit3, Save } from 'lucide-react';
 import { Exercise } from '../../types/gym';
-import { storage } from '../../utils/storage';
+import { exerciseVideos, youtubeId, youtubeSearchUrl } from '../../utils/exerciseVideos';
 
 interface ExerciseVideoModalProps {
   exercise: Exercise;
@@ -20,58 +20,32 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
   onAdd,
 }) => {
   const [isEditingVideo, setIsEditingVideo] = useState(false);
-  const [videoInput, setVideoInput] = useState(exercise.videoYoutubeId || exercise.videoUrl || '');
+  const [video, setVideo] = useState(() => {
+    const v = exerciseVideos.get(exercise.id);
+    const legacy = youtubeId(exercise.videoYoutubeId) || youtubeId(exercise.videoUrl);
+    return v.id ? v : legacy ? { id: legacy, source: 'mine' as const } : v;
+  });
+  const [videoInput, setVideoInput] = useState(video.id ? `https://youtu.be/${video.id}` : '');
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  // Extract clean YouTube ID
-  const getYoutubeEmbedId = (input?: string): string => {
-    if (!input) return '';
-    // If it's already an 11 char ID
-    if (/^[a-zA-Z0-9_-]{11}$/.test(input.trim())) {
-      return input.trim();
-    }
-    // Match youtube.com/watch?v=ID or youtu.be/ID or youtube.com/shorts/ID
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|shorts\/|watch\?v=|&v=)([^#&?]*).*/;
-    const match = input.match(regExp);
-    return match && match[2].length === 11 ? match[2] : '';
-  };
+  const currentVideoId = video.id;
+  const searchUrl = youtubeSearchUrl(exercise.name);
 
-  const defaultYoutubeIds: Record<string, string> = {
-    ex_bench_press_barbell: '4Y2ZdHCOXok', // Bench press form guide
-    ex_barbell_back_squat: 'bEv6CCg2BC8', // Squat form guide
-    ex_deadlift_conventional: 'op9kVnSso6Q', // Deadlift guide
-    ex_overhead_press_barbell: '2yjwXTZQDDI', // OHP guide
-    ex_barbell_bent_over_row: 'T3N-TO4reRQ', // Barbell row guide
-    ex_pullups: 'eGo4IYlbE5g', // Pull-ups guide
-    ex_dumbbell_lateral_raise: '3VcKaXpzqRo', // Lateral raise guide
-    ex_lat_pulldown_wide: 'CAwf7n6Luuc', // Lat pulldown guide
-    ex_dumbbell_incline_press: '8iPEnn-ltC8', // Incline DB press
-    ex_romanian_deadlift_barbell: 'JCXUYuzwNrM', // RDL guide
-    ex_barbell_biceps_curl: 'kwG2ipFRgfo', // Bicep curl guide
-    ex_triceps_pushdown_cable: '2-LAMcpzODU', // Tricep pushdown
-    ex_leg_press_45: 'IZxyjW7MPJQ', // Leg press guide
-    ex_lying_leg_curl: '1Tq3QdYUuHs', // Leg curl guide
-  };
-
-  const currentVideoId =
-    getYoutubeEmbedId(exercise.videoYoutubeId) ||
-    getYoutubeEmbedId(exercise.videoUrl) ||
-    defaultYoutubeIds[exercise.id] ||
-    '';
-
-  const handleSaveCustomVideo = () => {
-    const extractedId = getYoutubeEmbedId(videoInput);
-    const updatedEx: Exercise = {
-      ...exercise,
-      videoYoutubeId: extractedId || videoInput,
-      videoUrl: videoInput,
-    };
-    storage.saveCustomExercise(updatedEx);
-    if (onExerciseUpdated) {
-      onExerciseUpdated(updatedEx);
+  const handleSaveCustomVideo = async () => {
+    const id = youtubeId(videoInput);
+    if (videoInput.trim() && !id) {
+      setSavedNote('Ese enlace no parece de YouTube. Copia el enlace del vídeo (Compartir → Copiar enlace).');
+      return;
     }
     setIsEditingVideo(false);
+    setVideo({ id, source: id ? 'mine' : null });
+    const { shared } = await exerciseVideos.set(exercise.id, videoInput);
+    setSavedNote(
+      !id ? 'Vídeo quitado.' : shared ? 'Vídeo guardado. También lo verán tus amigos 👌' : 'Vídeo guardado en este móvil.'
+    );
+    if (onExerciseUpdated) onExerciseUpdated({ ...exercise, videoYoutubeId: id, videoUrl: videoInput });
   };
 
   // Cues & mistakes fallback
@@ -184,20 +158,18 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
                 <div>
                   <p className="text-sm font-semibold text-white">Video pendiente de asignar</p>
                   <p className="text-xs text-neutral-400 mt-1 max-w-sm">
-                    Puedes enlazar cualquier video o tutorial de YouTube o buscarlo directamente con un clic.
+                    Búscalo en YouTube y, si encuentras uno bueno, pega su enlace: lo verán también tus amigos.
                   </p>
                 </div>
                 <div className="flex items-center justify-center gap-2 pt-2">
                   <a
-                    href={`https://www.youtube.com/results?search_query=tecnica+ejecucion+${encodeURIComponent(
-                      exercise.name
-                    )}`}
+                    href={searchUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
                   >
                     <Search className="w-3.5 h-3.5" />
-                    <span>Buscar Tutorial en YouTube</span>
+                    <span>Buscar en YouTube</span>
                     <ExternalLink className="w-3 h-3 ml-0.5" />
                   </a>
                   <button
@@ -205,7 +177,7 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
                     className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-medium rounded-xl transition flex items-center gap-1.5"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    <span>Pegar URL</span>
+                    <span>Pegar enlace</span>
                   </button>
                 </div>
               </div>
@@ -216,15 +188,13 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
           <div className="flex items-center justify-between gap-2 px-1 text-xs">
             <div className="flex items-center gap-2">
               <a
-                href={`https://www.youtube.com/results?search_query=tecnica+ejecucion+${encodeURIComponent(
-                  exercise.name
-                )}`}
+                href={searchUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="text-neutral-400 hover:text-amber-400 transition flex items-center gap-1 font-medium"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>Ver más ángulos y variantes en YouTube</span>
+                <span>Buscar más vídeos en YouTube</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
@@ -243,7 +213,7 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
           {isEditingVideo && (
             <div className="p-3 bg-neutral-950 border border-amber-400/40 rounded-2xl space-y-2 animate-in fade-in duration-150">
               <label className="text-[11px] font-semibold text-neutral-300 block">
-                Pega la URL de YouTube o ID del video:
+                Pega el enlace del vídeo de YouTube (vacío para quitarlo):
               </label>
               <div className="flex gap-2">
                 <input
@@ -262,6 +232,12 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
                 </button>
               </div>
             </div>
+          )}
+
+          {(savedNote || video.source === 'group') && (
+            <p className="px-1 text-[11px] text-neutral-400">
+              {savedNote || 'Vídeo elegido por alguien de tu grupo. Si encuentras uno mejor, cámbialo y lo verán todos.'}
+            </p>
           )}
 
           {/* Checklist: Claves de Ejecución y Errores */}

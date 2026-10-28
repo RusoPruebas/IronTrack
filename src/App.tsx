@@ -16,10 +16,12 @@ import { ToolsView } from './components/Tools/ToolsView';
 import { AnalyticsView } from './components/Analytics/AnalyticsView';
 import { FriendsView } from './components/Friends/FriendsView';
 import { AccountModal } from './components/Friends/AccountModal';
-import { refreshOverview, useOverview } from './components/Friends/friendsStore';
+import { refreshOverview, unseenInbox, useOverview } from './components/Friends/friendsStore';
 import { Avatar } from './components/Friends/shared';
 import { AuthPanel } from './components/Friends/AuthPanel';
+import { UpdateBanner } from './components/UpdateBanner';
 import { friendsApi } from './utils/friendsApi';
+import { exerciseVideos } from './utils/exerciseVideos';
 import { ActiveWorkoutModal } from './components/LiveWorkout/ActiveWorkoutModal';
 import { BackupModal } from './components/Settings/BackupModal';
 import { ActiveWorkout, CompletedWorkout } from './types/gym';
@@ -57,6 +59,7 @@ export default function App() {
   // Amigos: sincronizar al abrir y consultar solicitudes/retos cada minuto con la app abierta
   useEffect(() => {
     friendsApi.backgroundSync().then(() => refreshOverview().catch(() => {}));
+    exerciseVideos.refreshShared();
     let lastSync = Date.now();
     const poll = () => {
       if (document.visibilityState !== 'visible' || !friendsApi.isLoggedIn()) return;
@@ -78,7 +81,7 @@ export default function App() {
     };
   }, []);
 
-  const friendsBadge = (overview?.incoming.length || 0) + (overview?.invites.length || 0);
+  const friendsBadge = (overview?.incoming.length || 0) + (overview?.invites.length || 0) + unseenInbox(overview);
   const pendingInvite = overview?.invites.find((i) => !dismissedInvites.includes(i.id));
 
   // Background silent initialization: sync widget payload & schedule unexpected motivational alerts
@@ -210,6 +213,8 @@ export default function App() {
         onStartEmptyWorkout={handleStartEmptyWorkout}
         badges={{ friends: friendsBadge }}
       />
+
+      <UpdateBanner />
 
       {/* Aviso de reto cuando no estás en Amigos */}
       {pendingInvite && currentTab !== 'friends' && (

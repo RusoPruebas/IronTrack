@@ -26,6 +26,14 @@ function diffWithRoutine(routine: RoutineTemplate, workout: CompletedWorkout): s
   const rCommon = rIds.filter((id) => wIds.includes(id));
   if (common.join() !== rCommon.join()) changes.push('Orden de los ejercicios');
 
+  const pairs = (list: { exerciseId: string; supersetId?: string }[]) =>
+    list
+      .slice(0, -1)
+      .map((e, i) => (e.supersetId && e.supersetId === list[i + 1].supersetId ? `${e.exerciseId}>${list[i + 1].exerciseId}` : ''))
+      .filter(Boolean)
+      .join();
+  if (pairs(done) !== pairs(routine.exercises)) changes.push('Superseries');
+
   done.forEach((we) => {
     const old = routine.exercises.find((e) => e.exerciseId === we.exerciseId);
     if (!old) return;
@@ -57,6 +65,7 @@ function buildUpdatedRoutine(routine: RoutineTemplate, workout: CompletedWorkout
         repsMin: old?.repsMin ?? we.repsMin,
         repsMax: old?.repsMax ?? we.repsMax,
         cableId: we.exercise.equipment === 'polea' ? we.cableId : old?.cableId,
+        supersetId: we.supersetId,
       };
     });
   return { ...routine, exercises };
@@ -159,6 +168,7 @@ export const WorkoutCompleteModal: React.FC<WorkoutCompleteModalProps> = ({
           restSeconds: e.restSeconds ?? 90,
           repsMin: e.repsMin,
           repsMax: e.repsMax,
+          supersetId: e.supersetId,
           cableId: e.cableId,
           notes: e.routineNotes,
         })),
