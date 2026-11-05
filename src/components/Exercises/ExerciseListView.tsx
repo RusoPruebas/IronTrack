@@ -93,16 +93,12 @@ export const ExerciseListView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 max-w-2xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-            Catálogo de Ejercicios
-          </h1>
-          <p className="text-xs text-neutral-400">
-            {exercises.length} ejercicios registrados con técnica, 1RM y registro de récords.
-          </p>
+          <h1 className="screen-title">Ejercicios</h1>
+          <p className="text-[13px] text-neutral-500 mt-0.5">{exercises.length} ejercicios con técnica y récords</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -110,27 +106,27 @@ export const ExerciseListView: React.FC = () => {
             onClick={() => setShowMuscleExplorer(!showMuscleExplorer)}
             className={`px-3.5 py-2.5 rounded-2xl text-xs font-semibold border transition flex items-center gap-1.5 ${
               showMuscleExplorer
-                ? 'bg-amber-400 text-neutral-950 border-amber-400 font-bold shadow-md shadow-amber-400/20'
+                ? 'bg-amber-400 text-neutral-950 border-amber-400 font-bold'
                 : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border-neutral-800'
             }`}
           >
             <Activity className="w-4 h-4 text-amber-400" />
-            <span>{showMuscleExplorer ? 'Ocultar Mapa' : 'Mapa Muscular'}</span>
+            <span>{showMuscleExplorer ? 'Ocultar mapa' : 'Mapa muscular'}</span>
           </button>
 
           <button
             onClick={() => setIsCreatingCustom(true)}
-            className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-2xl shadow-lg shadow-amber-400/20 active:scale-95 transition flex items-center gap-1.5 shrink-0"
+            className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-2xl active:scale-95 transition flex items-center gap-1.5 shrink-0"
           >
             <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Crear Ejercicio</span>
+            <span>Crear</span>
           </button>
         </div>
       </div>
 
       {/* Interactive Muscle Explorer Drawer */}
       {showMuscleExplorer && (
-        <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-3xl space-y-3 animate-in fade-in duration-200">
+        <div className="p-4 bg-neutral-900 rounded-2xl space-y-3 animate-screen">
           <div className="flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
               <span className="font-bold text-white">Explorador de Anatomía & Músculos</span>
@@ -222,7 +218,7 @@ export const ExerciseListView: React.FC = () => {
             <div
               key={exercise.id}
               onClick={() => setSelectedExercise(exercise)}
-              className="p-4 bg-neutral-900/90 border border-neutral-800/80 hover:border-neutral-700 rounded-3xl cursor-pointer hover:bg-neutral-850 active:scale-[0.99] transition-all flex flex-col justify-between space-y-3 group"
+              className="p-4 bg-neutral-900/90 border border-neutral-800/80 hover:border-neutral-700 rounded-2xl cursor-pointer hover:bg-neutral-850 active:scale-[0.99] transition-all flex flex-col justify-between space-y-3 group"
             >
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
@@ -295,8 +291,8 @@ export const ExerciseListView: React.FC = () => {
 
       {/* Custom Exercise Creator Modal */}
       {isCreatingCustom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 ">
+          <div className="w-full max-w-md bg-neutral-900 rounded-2xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-400" />

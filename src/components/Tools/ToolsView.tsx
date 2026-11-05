@@ -58,15 +58,10 @@ export const ToolsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 max-w-2xl mx-auto">
       {/* Header */}
       <div className="space-y-1">
-        <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-          Herramientas de Gimnasio
-        </h1>
-        <p className="text-xs text-neutral-400">
-          Calculadoras y cronómetros de rendimiento indispensables para tus entrenamientos.
-        </p>
+        <h1 className="screen-title">Herramientas</h1>
       </div>
 
       {/* Segmented Control Tabs */}
@@ -111,7 +106,7 @@ export const ToolsView: React.FC = () => {
       {/* Tab 1: Plate Calculator */}
       {activeTab === 'plates' && (
         <div className="space-y-4 animate-in fade-in duration-150">
-          <div className="p-5 bg-neutral-900/90 border border-neutral-800 rounded-3xl space-y-4">
+          <div className="p-5 bg-neutral-900 rounded-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <Layers className="w-4 h-4 text-amber-400" />
@@ -137,7 +132,7 @@ export const ToolsView: React.FC = () => {
                   min={barWeight}
                   value={targetWeight === 0 ? '' : targetWeight}
                   onChange={(e) => setTargetWeight(parseFloat(e.target.value) || 0)}
-                  className="w-full h-12 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-2xl px-4 text-center font-mono font-extrabold text-2xl text-white outline-none"
+                  className="w-full h-12 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-2xl px-4 text-center font-mono font-bold text-2xl text-white outline-none"
                 />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs text-neutral-500">
                   kg
@@ -272,7 +267,7 @@ export const ToolsView: React.FC = () => {
       {/* Tab 2: 1RM Calculator */}
       {activeTab === '1rm' && (
         <div className="space-y-4 animate-in fade-in duration-150">
-          <div className="p-5 bg-neutral-900/90 border border-neutral-800 rounded-3xl space-y-4">
+          <div className="p-5 bg-neutral-900 rounded-2xl space-y-4">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <Flame className="w-4 h-4 text-orange-400" />
               Calculadora de Repetición Máxima (1RM)
@@ -307,7 +302,7 @@ export const ToolsView: React.FC = () => {
               <span className="text-xs text-amber-400 font-semibold uppercase tracking-wider">
                 1RM Teórico Promedio
               </span>
-              <div className="font-mono text-4xl font-extrabold text-white tabular-nums">
+              <div className="font-mono text-4xl font-bold text-white tabular-nums">
                 {rmResult.average} <span className="text-lg text-neutral-400 font-normal">kg</span>
               </div>
               <p className="text-[11px] text-neutral-500">
@@ -359,7 +354,7 @@ export const ToolsView: React.FC = () => {
       {/* Tab 3: Dedicated Rest Timer / Stopwatch */}
       {activeTab === 'timer' && (
         <div className="space-y-4 animate-in fade-in duration-150">
-          <div className="p-6 bg-neutral-900/90 border border-neutral-800 rounded-3xl space-y-5 text-center">
+          <div className="p-6 bg-neutral-900 rounded-2xl space-y-5 text-center">
             <h2 className="text-base font-bold text-white flex items-center justify-center gap-2">
               <Timer className="w-4 h-4 text-amber-400" />
               Cronómetro de Descanso y Series
@@ -367,7 +362,7 @@ export const ToolsView: React.FC = () => {
 
             {/* Giant Clock display */}
             <div className="py-6">
-              <span className="font-mono text-6xl sm:text-7xl font-black text-amber-400 tracking-tight tabular-nums">
+              <span className="font-mono text-6xl sm:text-7xl font-bold text-amber-400 tracking-tight tabular-nums">
                 {formatTimer(timerSeconds)}
               </span>
             </div>
@@ -387,7 +382,7 @@ export const ToolsView: React.FC = () => {
 
               <button
                 onClick={() => setTimerRunning(!timerRunning)}
-                className="px-8 h-12 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-neutral-950 font-bold text-sm transition flex items-center gap-2 shadow-lg shadow-amber-400/20"
+                className="px-8 h-12 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-neutral-950 font-bold text-sm transition flex items-center gap-2"
               >
                 {timerRunning ? (
                   <>

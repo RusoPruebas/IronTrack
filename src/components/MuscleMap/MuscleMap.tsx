@@ -484,7 +484,7 @@ export const MuscleMap: React.FC<MuscleMapProps> = ({
           {mode === 'highlight' ? (
             <>
               <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50" />
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
                 <span className="text-neutral-300 font-medium">Principal</span>
               </div>
               <div className="flex items-center gap-1.5">

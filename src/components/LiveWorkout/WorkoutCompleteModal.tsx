@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Trophy, Clock, Weight, CheckCircle2, Bookmark, Sparkles, X, RefreshCw } from 'lucide-react';
+import { Trophy, RefreshCw, Check } from 'lucide-react';
+import { haptics } from '../../utils/haptics';
 import { CompletedWorkout, RoutineTemplate } from '../../types/gym';
 import { sound } from '../../utils/sound';
 import { storage } from '../../utils/storage';
@@ -98,6 +99,7 @@ export const WorkoutCompleteModal: React.FC<WorkoutCompleteModalProps> = ({
     if (!isOpen) return;
 
     sound.playVictory();
+    haptics.success();
 
     // Trigger celebratory particles safely
     let timerId: any = null;
@@ -106,7 +108,7 @@ export const WorkoutCompleteModal: React.FC<WorkoutCompleteModalProps> = ({
         particleCount: 80,
         spread: 70,
         origin: { y: 0.6 },
-        colors: ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#ffffff'],
+        colors: ['#F5A524', '#FFC35C', '#3FB68B', '#ffffff'],
         disableForReducedMotion: true,
       });
 
@@ -181,160 +183,162 @@ export const WorkoutCompleteModal: React.FC<WorkoutCompleteModalProps> = ({
     onClose();
   };
 
+  const fmtVol = workout.totalVolumeKg >= 10000 ? `${(workout.totalVolumeKg / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} t` : `${workout.totalVolumeKg.toLocaleString('es-ES')} kg`;
+  const best = workout.exercises
+    .map((e) => {
+      const top = e.sets.filter((s) => s.completed && s.weight > 0).sort((a, b) => b.weight - a.weight || b.reps - a.reps)[0];
+      return { name: e.exercise.name, sets: e.sets.filter((s) => s.completed).length, top };
+    })
+    .filter((x) => x.sets > 0);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-neutral-900 border border-amber-500/30 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col space-y-4 sm:space-y-5 relative">
-        {/* Top Close Button to prevent getting stuck */}
-        <button
-          onClick={handleFinish}
-          className="absolute top-4 right-4 w-9 h-9 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white flex items-center justify-center transition"
-          title="Cerrar y finalizar"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Celebration Header */}
-        <div className="text-center space-y-2 pt-2 pr-6">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 mx-auto rounded-3xl bg-amber-400/10 border border-amber-400/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-400/10">
-            <Trophy className="w-7 h-7 sm:w-8 sm:h-8" />
-          </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            ¡Entrenamiento Completado!
-          </h2>
-          <p className="text-xs sm:text-sm text-neutral-400 font-medium">
-            Excelente sesión de {workout.title}. ¡Hierro conquistado!
-          </p>
-        </div>
-
-        {/* Big Key Stats */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-          <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl text-center space-y-1">
-            <div className="flex items-center justify-center text-neutral-400 gap-1 text-[11px] sm:text-xs">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Tiempo</span>
-            </div>
-            <div className="font-mono text-lg sm:text-xl font-bold text-white tabular-nums">
-              {minutes} <span className="text-[10px] sm:text-xs font-normal text-neutral-400">min</span>
-            </div>
-          </div>
-
-          <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl text-center space-y-1">
-            <div className="flex items-center justify-center text-neutral-400 gap-1 text-[11px] sm:text-xs">
-              <Weight className="w-3.5 h-3.5" />
-              <span>Volumen</span>
-            </div>
-            <div className="font-mono text-lg sm:text-xl font-bold text-amber-400 tabular-nums">
-              {workout.totalVolumeKg.toLocaleString()} <span className="text-[10px] sm:text-xs font-normal text-neutral-400">kg</span>
-            </div>
-          </div>
-
-          <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl text-center space-y-1">
-            <div className="flex items-center justify-center text-neutral-400 gap-1 text-[11px] sm:text-xs">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Series</span>
-            </div>
-            <div className="font-mono text-lg sm:text-xl font-bold text-white tabular-nums">
-              {workout.totalSets} <span className="text-[10px] sm:text-xs font-normal text-neutral-400">sets</span>
-            </div>
+    <div className="fixed inset-0 z-[60] bg-neutral-950 overflow-y-auto animate-screen">
+      <div
+        className="max-w-lg mx-auto px-4 space-y-6"
+        style={{ paddingTop: 'calc(2rem + env(safe-area-inset-top))', paddingBottom: 'calc(7rem + env(safe-area-inset-bottom))' }}
+      >
+        <div className="flex flex-col items-center text-center gap-3">
+          <span className="w-16 h-16 rounded-[20px] bg-amber-400 text-neutral-950 flex items-center justify-center animate-pop">
+            <Check className="w-8 h-8" strokeWidth={3} />
+          </span>
+          <div className="space-y-1">
+            <h1 className="screen-title">¡Entreno hecho!</h1>
+            <p className="text-[15px] text-neutral-400">{workout.title}</p>
           </div>
         </div>
 
-        {/* PR Records if any */}
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            [`${minutes}`, 'minutos'],
+            [fmtVol, 'volumen'],
+            [String(workout.totalSets), 'series'],
+          ].map(([v, l]) => (
+            <div key={l} className="bg-neutral-900 rounded-2xl px-3 py-3 text-center">
+              <p className="font-mono text-[26px] leading-8 font-bold text-white">{v}</p>
+              <p className="text-xs text-neutral-500">{l}</p>
+            </div>
+          ))}
+        </div>
+
         {workout.personalRecords && workout.personalRecords.length > 0 && (
-          <div className="p-3.5 sm:p-4 bg-gradient-to-br from-amber-950/40 to-neutral-950 border border-amber-500/30 rounded-2xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-400 uppercase tracking-wider">
-              <Sparkles className="w-4 h-4" />
-              <span>Nuevos Récords Personales (PRs)</span>
-            </div>
-            <div className="space-y-1.5">
+          <section className="space-y-2">
+            <h2 className="section-label text-amber-400">
+              {workout.personalRecords.length === 1 ? 'Nuevo récord' : `${workout.personalRecords.length} récords nuevos`}
+            </h2>
+            <div className="bg-amber-950 border border-amber-900 rounded-2xl divide-y divide-amber-900/60">
               {workout.personalRecords.map((pr, i) => (
-                <div key={i} className="flex items-center justify-between text-xs">
-                  <span className="text-neutral-200 font-medium truncate max-w-[200px] sm:max-w-[240px]">
-                    {pr.exerciseName}
-                  </span>
-                  <span className="font-mono font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-lg border border-amber-400/20">
-                    🏆 {pr.value}
-                  </span>
+                <div key={i} className="flex items-center gap-3 px-4 py-3">
+                  <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
+                  <span className="flex-1 min-w-0 text-[15px] text-white truncate">{pr.exerciseName}</span>
+                  <span className="font-mono text-[15px] font-semibold text-amber-300 shrink-0">{pr.value}</span>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Actualizar la rutina de origen */}
+        {best.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="section-label">Ejercicios</h2>
+            <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+              {best.map((b, i) => (
+                <div key={i} className="flex items-center gap-3 px-4 py-3">
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] text-white truncate">{b.name}</span>
+                    <span className="block text-xs text-neutral-500">{b.sets} series</span>
+                  </span>
+                  {b.top && (
+                    <span className="font-mono text-[15px] text-neutral-300 shrink-0">
+                      {b.top.weight} × {b.top.reps}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {sourceRoutine && routineChanges.length > 0 && (
-          <div className="p-3.5 sm:p-4 bg-sky-950/30 border border-sky-500/30 rounded-2xl space-y-3">
-            <div className="flex items-start gap-2">
-              <RefreshCw className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
+          <section className="bg-neutral-900 rounded-2xl p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-[10px] bg-[#0F2233] text-[#8FB4FF] flex items-center justify-center shrink-0">
+                <RefreshCw className="w-[18px] h-[18px]" />
+              </span>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Has cambiado «{sourceRoutine.title}» en este entreno</p>
+                <p className="text-[15px] font-semibold text-white">¿Guardar los cambios en «{sourceRoutine.title}»?</p>
                 <ul className="mt-1 space-y-0.5">
                   {routineChanges.slice(0, 5).map((c, i) => (
-                    <li key={i} className="text-[11px] text-neutral-300">• {c}</li>
+                    <li key={i} className="text-[13px] text-neutral-400">· {c}</li>
                   ))}
-                  {routineChanges.length > 5 && (
-                    <li className="text-[11px] text-neutral-500">y {routineChanges.length - 5} cambios más</li>
-                  )}
+                  {routineChanges.length > 5 && <li className="text-[13px] text-neutral-500">y {routineChanges.length - 5} más</li>}
                 </ul>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setRoutineChoice('update')}
-                className={`py-2.5 rounded-xl text-xs font-bold transition border ${
-                  routineChoice === 'update'
-                    ? 'bg-sky-500 border-sky-500 text-neutral-950'
-                    : 'bg-neutral-900 border-neutral-700 text-neutral-200'
-                }`}
-              >
-                {routineChoice === 'update' ? '✓ ' : ''}Actualizar rutina
-              </button>
-              <button
-                type="button"
-                onClick={() => setRoutineChoice('keep')}
-                className={`py-2.5 rounded-xl text-xs font-bold transition border ${
-                  routineChoice === 'keep'
-                    ? 'bg-neutral-200 border-neutral-200 text-neutral-950'
-                    : 'bg-neutral-900 border-neutral-700 text-neutral-200'
-                }`}
-              >
-                {routineChoice === 'keep' ? '✓ ' : ''}Dejarla como estaba
-              </button>
+              {(
+                [
+                  ['update', 'Actualizar'],
+                  ['keep', 'Dejarla igual'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setRoutineChoice(id)}
+                  aria-pressed={routineChoice === id}
+                  className={`h-11 rounded-xl text-sm font-semibold border ${
+                    routineChoice === id ? 'border-amber-400 bg-neutral-800 text-white' : 'border-neutral-700 text-neutral-300'
+                  }`}
+                >
+                  {routineChoice === id ? '✓ ' : ''}
+                  {label}
+                </button>
+              ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Optional: Save as routine */}
-        <div className="p-3.5 sm:p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-3">
-          <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-neutral-300">
-            <input
-              type="checkbox"
-              checked={saveAsRoutine}
-              onChange={(e) => setSaveAsRoutine(e.target.checked)}
-              className="w-4 h-4 rounded text-amber-400 bg-neutral-900 border-neutral-700 focus:ring-0"
-            />
-            <Bookmark className="w-4 h-4 text-amber-400" />
-            <span>Guardar esta sesión como una nueva rutina personalizada</span>
-          </label>
+        {!sourceRoutine && (
+          <section className="bg-neutral-900 rounded-2xl p-4 space-y-3">
+            <label className="flex items-center gap-3">
+              <span className="flex-1">
+                <span className="block text-[15px] text-white">Guardar como rutina</span>
+                <span className="block text-xs text-neutral-500">Para repetir este entreno otro día</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={saveAsRoutine}
+                onChange={(e) => setSaveAsRoutine(e.target.checked)}
+                className="sr-only"
+              />
+              <span aria-hidden="true" className={`relative w-[50px] h-[30px] rounded-full transition-colors ${saveAsRoutine ? 'bg-amber-400' : 'bg-neutral-700'}`}>
+                <span className={`absolute top-[3px] w-6 h-6 rounded-full bg-white transition-all ${saveAsRoutine ? 'left-[23px]' : 'left-[3px]'}`} />
+              </span>
+            </label>
+            {saveAsRoutine && (
+              <input
+                type="text"
+                value={routineName}
+                onChange={(e) => setRoutineName(e.target.value)}
+                placeholder="Nombre de la rutina"
+                aria-label="Nombre de la rutina"
+                className="w-full h-12 bg-neutral-950 border border-neutral-700 focus:border-amber-400 rounded-xl px-3.5 text-[15px] text-white outline-none"
+              />
+            )}
+          </section>
+        )}
+      </div>
 
-          {saveAsRoutine && (
-            <input
-              type="text"
-              value={routineName}
-              onChange={(e) => setRoutineName(e.target.value)}
-              placeholder="Nombre de la rutina..."
-              className="w-full h-10 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 text-xs text-white outline-none"
-            />
-          )}
-        </div>
-
-        {/* Action Button */}
+      <div
+        className="fixed bottom-0 left-0 right-0 bg-neutral-950/95 backdrop-blur border-t border-neutral-900 px-4 pt-3"
+        style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
+      >
         <button
           onClick={handleFinish}
-          className="w-full h-12 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-sm rounded-2xl shadow-xl shadow-amber-400/20 active:scale-[0.98] transition flex items-center justify-center gap-2"
+          className="max-w-lg mx-auto w-full h-[54px] rounded-[14px] bg-amber-400 text-neutral-950 text-base font-bold flex items-center justify-center"
         >
-          <span>Guardar en Historial y Finalizar</span>
+          Hecho
         </button>
       </div>
     </div>

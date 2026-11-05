@@ -52,6 +52,17 @@ export default function App() {
     typeof window !== 'undefined' && !!new URLSearchParams(window.location.search).get('duel')
   );
   const overview = useOverview();
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
   // La cuenta es obligatoria: sin sesión se muestra el registro / inicio de sesión
   const [showWelcome, setShowWelcome] = useState(() => !friendsApi.isLoggedIn());
   useEffect(() => friendsApi.subscribe((me) => setShowWelcome(!me)), []);
@@ -218,31 +229,47 @@ export default function App() {
 
       {/* Aviso de reto cuando no estás en Amigos */}
       {pendingInvite && currentTab !== 'friends' && (
-        <div className="sticky top-14 z-20 px-3 pt-2">
-          <div className="max-w-5xl mx-auto p-3 bg-neutral-900 border border-amber-400/50 rounded-2xl shadow-xl flex items-center gap-2.5">
-            <Avatar user={pendingInvite.from} size="sm" />
-            <p className="text-xs text-white min-w-0 flex-1">
-              <b>{pendingInvite.from.display_name}</b> te reta a un duelo ⚔️
+        <div className="sticky top-0 md:top-14 z-20 px-3" style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top))' }}>
+          <div className="animate-sheet max-w-5xl mx-auto px-3.5 py-3 bg-amber-950 border border-amber-800 rounded-2xl shadow-xl flex items-center gap-3">
+            <Avatar user={pendingInvite.from} />
+            <p className="text-sm text-white min-w-0 flex-1">
+              <b className="font-semibold">{pendingInvite.from.display_name}</b> te reta a un duelo
             </p>
             <button
               onClick={() => setCurrentTab('friends')}
-              className="px-3 py-1.5 rounded-xl bg-amber-400 text-neutral-950 text-xs font-black shrink-0"
+              className="h-9 px-3.5 rounded-[10px] bg-amber-400 text-neutral-950 text-[13px] font-bold shrink-0"
             >
               Ver
             </button>
             <button
               onClick={() => setDismissedInvites((d) => [...d, pendingInvite.id])}
-              className="px-2 py-1.5 text-neutral-500 text-xs shrink-0"
+              className="w-8 h-9 text-neutral-400 shrink-0 flex items-center justify-center"
               aria-label="Cerrar aviso"
             >
-              ✕
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           </div>
         </div>
       )}
 
+      {!online && (
+        <div className="sticky top-0 md:top-14 z-20 px-3" style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top))' }}>
+          <div className="max-w-5xl mx-auto h-9 px-3 rounded-xl bg-neutral-800 text-neutral-300 text-xs flex items-center justify-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-neutral-500" />
+            Sin conexión · tus entrenos se guardan y se sincronizarán luego
+          </div>
+        </div>
+      )}
+
       {/* Main Page Container */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5">
+      <main
+        key={currentTab}
+        className="animate-screen flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 md:pt-6 md:pb-10"
+        style={{
+          paddingTop: 'max(calc(env(safe-area-inset-top) + 1rem), 1rem)',
+          paddingBottom: `calc(${activeWorkout ? '10rem' : '6rem'} + env(safe-area-inset-bottom))`,
+        }}
+      >
         {currentTab === 'routines' && (
           <RoutineListView
             key={`routines_${dataRevision}`}
@@ -258,9 +285,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setCurrentTab('more')}
-            className="mb-3 -ml-1 inline-flex items-center gap-1 text-xs font-semibold text-neutral-400 hover:text-white"
+            className="h-11 -ml-1 mb-1 inline-flex items-center gap-0.5 text-[15px] text-neutral-400"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-5 h-5" />
             Más
           </button>
         )}

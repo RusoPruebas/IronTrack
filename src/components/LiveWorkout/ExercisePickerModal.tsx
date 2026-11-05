@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { Search, X, Plus, Check, Dumbbell, Sparkles, Info } from 'lucide-react';
+import { Search, X, Plus, Info, ChevronLeft } from 'lucide-react';
+import { MUSCLE_LABELS } from '../../utils/stats';
 import { Exercise, MuscleGroup, EquipmentType } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { ExerciseVideoModal } from '../Exercises/ExerciseVideoModal';
@@ -12,7 +13,7 @@ interface ExercisePickerModalProps {
 }
 
 const MUSCLE_GROUPS: { id: MuscleGroup | 'all'; label: string }[] = [
-  { id: 'all', label: 'Todos los músculos' },
+  { id: 'all', label: 'Todos' },
   { id: 'pecho', label: 'Pecho' },
   { id: 'espalda', label: 'Espalda' },
   { id: 'hombros', label: 'Hombros' },
@@ -29,7 +30,7 @@ const MUSCLE_GROUPS: { id: MuscleGroup | 'all'; label: string }[] = [
 ];
 
 const EQUIPMENT_OPTIONS: { id: EquipmentType | 'all'; label: string }[] = [
-  { id: 'all', label: 'Todo equipamiento' },
+  { id: 'all', label: 'Cualquier material' },
   { id: 'barra', label: 'Barra' },
   { id: 'mancuernas', label: 'Mancuernas' },
   { id: 'maquina', label: 'Máquina' },
@@ -105,257 +106,195 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
 
   if (!isOpen) return null;
 
+  const fieldCls =
+    'w-full h-12 bg-neutral-900 border border-neutral-800 focus:border-amber-400 rounded-xl px-3.5 text-[15px] text-white placeholder-neutral-500 outline-none';
+  const eqLabel = (id: string) => EQUIPMENT_OPTIONS.find((e) => e.id === id)?.label || id.replace('_', ' ');
+  const chip = (on: boolean) =>
+    `shrink-0 h-[34px] px-3.5 rounded-[10px] text-[13px] whitespace-nowrap ${on ? 'bg-neutral-100 text-neutral-950 font-semibold' : 'bg-neutral-900 text-neutral-400'}`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl flex flex-col h-[90vh] max-h-[750px]">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-          <div>
-            <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-              <Dumbbell className="w-5 h-5 text-amber-400" />
-              Seleccionar Ejercicio
-            </h2>
-            <p className="text-xs text-neutral-400">
-              {filteredExercises.length} ejercicios disponibles (sin límites)
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {!isCreatingCustom && (
-              <button
-                onClick={() => setIsCreatingCustom(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 text-xs font-semibold rounded-xl border border-amber-400/20 transition"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Crear Ejercicio</span>
-              </button>
+    <div className="fixed inset-0 z-[65] bg-neutral-950 flex flex-col animate-sheet">
+      <header className="shrink-0" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="max-w-2xl mx-auto h-14 px-3 grid grid-cols-[auto_1fr_auto] items-center gap-2">
+          <button
+            onClick={() => (isCreatingCustom ? setIsCreatingCustom(false) : onClose())}
+            className="h-10 px-1 flex items-center gap-0.5 text-[15px] text-neutral-400"
+          >
+            {isCreatingCustom ? (
+              <>
+                <ChevronLeft className="w-5 h-5" />
+                Volver
+              </>
+            ) : (
+              'Cerrar'
             )}
-            <button
-              onClick={onClose}
-              className="w-9 h-9 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white flex items-center justify-center transition-colors"
-            >
-              <X className="w-5 h-5" />
+          </button>
+          <h2 className="text-center text-[15px] font-semibold text-white">{isCreatingCustom ? 'Nuevo ejercicio' : 'Añadir ejercicio'}</h2>
+          {!isCreatingCustom ? (
+            <button onClick={() => setIsCreatingCustom(true)} className="h-10 px-1 text-[15px] font-semibold text-amber-400">
+              Crear
+            </button>
+          ) : (
+            <span className="w-12" />
+          )}
+        </div>
+      </header>
+
+      {isCreatingCustom ? (
+        <form onSubmit={handleCreateCustom} className="flex-1 overflow-y-auto">
+          <div className="max-w-2xl mx-auto px-4 pt-2 pb-8 space-y-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-neutral-400">Nombre</span>
+              <input
+                type="text"
+                required
+                autoFocus
+                placeholder="Ej. Press inclinado en multipower"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                className={fieldCls}
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-neutral-400">Músculo</span>
+                <select value={customMuscle} onChange={(e) => setCustomMuscle(e.target.value as MuscleGroup)} className={fieldCls}>
+                  {MUSCLE_GROUPS.filter((m) => m.id !== 'all').map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-neutral-400">Material</span>
+                <select value={customEquipment} onChange={(e) => setCustomEquipment(e.target.value as EquipmentType)} className={fieldCls}>
+                  {EQUIPMENT_OPTIONS.filter((eq) => eq.id !== 'all').map((eq) => (
+                    <option key={eq.id} value={eq.id}>
+                      {eq.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-neutral-400">Técnica (opcional)</span>
+              <textarea
+                rows={3}
+                placeholder="Ajustes de asiento, ángulos, claves…"
+                value={customInstructions}
+                onChange={(e) => setCustomInstructions(e.target.value)}
+                className="w-full bg-neutral-900 border border-neutral-800 focus:border-amber-400 rounded-xl p-3 text-[15px] text-white placeholder-neutral-500 outline-none resize-none"
+              />
+            </label>
+            <button type="submit" className="w-full h-[54px] rounded-[14px] bg-amber-400 text-neutral-950 text-base font-bold">
+              Guardar y añadir
             </button>
           </div>
-        </div>
-
-        {isCreatingCustom ? (
-          /* Custom Exercise Creation Form */
-          <form onSubmit={handleCreateCustom} className="flex-1 overflow-y-auto py-4 space-y-4">
-            <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-4">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-400" />
-                Nuevo Ejercicio Personalizado
-              </h3>
-
-              <div>
-                <label className="block text-xs text-neutral-400 mb-1">Nombre del Ejercicio *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="ej. Press Inclinado en Smith a 45º"
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full h-11 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 text-sm text-white outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-neutral-400 mb-1">Grupo Muscular Principal</label>
-                  <select
-                    value={customMuscle}
-                    onChange={(e) => setCustomMuscle(e.target.value as MuscleGroup)}
-                    className="w-full h-11 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 text-xs text-white outline-none capitalize"
-                  >
-                    {MUSCLE_GROUPS.filter(m => m.id !== 'all').map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-neutral-400 mb-1">Equipamiento</label>
-                  <select
-                    value={customEquipment}
-                    onChange={(e) => setCustomEquipment(e.target.value as EquipmentType)}
-                    className="w-full h-11 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 text-xs text-white outline-none capitalize"
-                  >
-                    {EQUIPMENT_OPTIONS.filter(eq => eq.id !== 'all').map((eq) => (
-                      <option key={eq.id} value={eq.id}>
-                        {eq.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-neutral-400 mb-1">Instrucciones o notas de técnica (opcional)</label>
-                <textarea
-                  rows={3}
-                  placeholder="Ajustes de asiento, ángulos o claves técnicas..."
-                  value={customInstructions}
-                  onChange={(e) => setCustomInstructions(e.target.value)}
-                  className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl p-3 text-xs text-white outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
+        </form>
+      ) : (
+        <>
+          <div className="shrink-0 max-w-2xl w-full mx-auto px-4 space-y-2.5 pb-2.5">
+            <div className="relative">
+              <Search className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+              <input
+                type="text"
+                enterKeyHint="search"
+                placeholder={`Buscar entre ${exercises.length} ejercicios`}
+                aria-label="Buscar ejercicio"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-11 pl-10 pr-10 bg-neutral-900 rounded-xl text-[15px] text-white placeholder-neutral-500 outline-none border border-transparent focus:border-neutral-700"
+              />
+              {searchQuery && (
                 <button
-                  type="button"
-                  onClick={() => setIsCreatingCustom(false)}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-medium rounded-xl transition"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Borrar búsqueda"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-neutral-400"
                 >
-                  Cancelar
+                  <X className="w-4 h-4" />
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition shadow-md"
-                >
-                  Guardar y Añadir
-                </button>
-              </div>
+              )}
             </div>
-          </form>
-        ) : (
-          /* Normal Picker View */
-          <>
-            {/* Search input */}
-            <div className="pt-3 pb-2">
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
-                <input
-                  type="text"
-                  placeholder="Buscar por ejercicio, músculo o máquina..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-11 pl-10 pr-4 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-2xl text-sm text-white placeholder-neutral-500 outline-none transition"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white p-1"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Muscle Filter Horizontal Carousel */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1.5 scrollbar-none">
-              {MUSCLE_GROUPS.map((group) => (
-                <button
-                  key={group.id}
-                  onClick={() => setSelectedMuscle(group.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
-                    selectedMuscle === group.id
-                      ? 'bg-amber-400 text-neutral-950 font-bold shadow-sm'
-                      : 'bg-neutral-800/80 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800'
-                  }`}
-                >
-                  {group.label}
+            <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-4 px-4">
+              {MUSCLE_GROUPS.map((g) => (
+                <button key={g.id} onClick={() => setSelectedMuscle(g.id)} className={chip(selectedMuscle === g.id)}>
+                  {g.label}
                 </button>
               ))}
             </div>
-
-            {/* Equipment Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
+            <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-4 px-4">
               {EQUIPMENT_OPTIONS.map((eq) => (
                 <button
                   key={eq.id}
                   onClick={() => setSelectedEquipment(eq.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors shrink-0 ${
-                    selectedEquipment === eq.id
-                      ? 'bg-neutral-700 text-white border border-neutral-600'
-                      : 'bg-neutral-950 text-neutral-500 hover:text-neutral-300'
+                  className={`shrink-0 h-7 px-2.5 rounded-lg text-xs whitespace-nowrap ${
+                    selectedEquipment === eq.id ? 'bg-neutral-700 text-white font-semibold' : 'text-neutral-500'
                   }`}
                 >
                   {eq.label}
                 </button>
               ))}
             </div>
+          </div>
 
-            {/* Exercise List */}
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 divide-y divide-neutral-800/50">
+          <div className="flex-1 overflow-y-auto">
+            <div className="max-w-2xl mx-auto px-4" style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))' }}>
               {filteredExercises.length === 0 ? (
-                <div className="text-center py-12 space-y-3">
-                  <p className="text-sm text-neutral-400">
-                    No se encontraron ejercicios con estos filtros.
-                  </p>
+                <div className="flex flex-col items-center text-center gap-3 py-12">
+                  <p className="text-sm text-neutral-400">No hay ejercicios con estos filtros.</p>
                   <button
-                    onClick={() => setIsCreatingCustom(true)}
-                    className="px-4 py-2 bg-amber-400 text-neutral-950 font-bold text-xs rounded-xl"
+                    onClick={() => {
+                      setCustomName(searchQuery);
+                      setIsCreatingCustom(true);
+                    }}
+                    className="h-11 px-5 rounded-xl bg-amber-400 text-neutral-950 text-sm font-bold"
                   >
-                    Crear &quot;{searchQuery || 'Ejercicio'}&quot; ahora
+                    Crear «{searchQuery || 'ejercicio'}»
                   </button>
                 </div>
               ) : (
-                filteredExercises.map((ex) => (
-                  <div
-                    key={ex.id}
-                    onClick={() => {
-                      onSelectExercise(ex);
-                      onClose();
-                    }}
-                    className="flex items-center justify-between p-3 rounded-2xl hover:bg-neutral-800/70 cursor-pointer active:scale-[0.99] transition group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-neutral-800 flex items-center justify-center text-neutral-300 group-hover:bg-amber-400 group-hover:text-neutral-950 transition-colors shrink-0">
-                        <Dumbbell className="w-5 h-5" />
-                      </div>
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="text-sm font-semibold text-white group-hover:text-amber-400 transition-colors">
-                            {ex.name}
-                          </h4>
-                          {ex.isCustom && (
-                            <span className="text-[10px] px-1.5 py-0.2 bg-purple-500/20 text-purple-300 rounded font-medium">
-                              Personalizado
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 text-xs text-neutral-400 capitalize">
-                          <span>{ex.category}</span>
-                          <span>·</span>
-                          <span className="text-neutral-500">{ex.equipment.replace('_', ' ')}</span>
-                          {ex.secondaryMuscles && ex.secondaryMuscles.length > 0 && (
-                            <>
-                              <span>·</span>
-                              <span className="text-neutral-500 text-[11px]">
-                                +{ex.secondaryMuscles.join(', ')}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0 pl-2">
+                <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
+                  {filteredExercises.map((ex) => (
+                    <div key={ex.id} className="flex items-center">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPreviewExercise(ex);
+                        onClick={() => {
+                          onSelectExercise(ex);
+                          onClose();
                         }}
-                        className="w-9 h-9 rounded-full bg-neutral-800/60 hover:bg-neutral-700 text-neutral-300 hover:text-amber-400 flex items-center justify-center transition"
-                        aria-label={`Ver cómo se hace ${ex.name}`}
-                        title="Ver vídeo y técnica"
+                        className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-3 text-left active:bg-neutral-800/60"
                       >
-                        <Info className="w-4 h-4" />
+                        <span className="w-9 h-9 shrink-0 rounded-[10px] bg-neutral-800 text-neutral-300 flex items-center justify-center">
+                          <Plus className="w-[18px] h-[18px]" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-[15px] text-white leading-5">
+                            {ex.name}
+                            {ex.isCustom && <span className="ml-1.5 text-[11px] text-[#B8A4F5]">tuyo</span>}
+                          </span>
+                          <span className="block text-[13px] text-neutral-500 truncate">
+                            {MUSCLE_LABELS[ex.category] || ex.category} · {eqLabel(ex.equipment)}
+                          </span>
+                        </span>
                       </button>
-                      <div className="w-8 h-8 rounded-full bg-neutral-800/60 group-hover:bg-amber-400 group-hover:text-neutral-950 text-neutral-500 flex items-center justify-center transition">
-                        <Check className="w-4 h-4" />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewExercise(ex)}
+                        className="w-12 h-12 shrink-0 flex items-center justify-center text-neutral-500"
+                        aria-label={`Ver cómo se hace ${ex.name}`}
+                      >
+                        <Info className="w-[18px] h-[18px]" />
+                      </button>
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
+
       {previewExercise && (
         <ExerciseVideoModal
           exercise={previewExercise}

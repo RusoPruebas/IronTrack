@@ -1,31 +1,122 @@
 @import "tailwindcss";
 
+/*
+ * IronTrack 2.1 · sistema de diseño
+ * Fondo casi negro liso, superficies en gris muy oscuro, un solo acento ámbar.
+ * Las escalas "neutral" y "amber" de Tailwind se redefinen aquí, así toda la app
+ * cambia de golpe sin tocar cada clase.
+ */
 @theme {
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-display: 'Syne', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+  --font-display: 'Inter Variable', Inter, system-ui, sans-serif;
+  /* Los números (pesos, reps, tiempos) van en condensada */
+  --font-mono: 'Barlow Condensed', 'Inter Variable', system-ui, sans-serif;
+
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #f4f4f5;
+  --color-neutral-200: #e4e4e7;
+  --color-neutral-300: #d4d4d8;
+  --color-neutral-400: #a1a1aa;
+  --color-neutral-500: #8b8b93;
+  --color-neutral-600: #3a3a40;
+  --color-neutral-700: #2e2e33;
+  --color-neutral-800: #232326;
+  --color-neutral-900: #141416;
+  --color-neutral-950: #0b0b0c;
+
+  --color-amber-50: #fff8eb;
+  --color-amber-100: #fdecc8;
+  --color-amber-200: #fbd88f;
+  --color-amber-300: #ffc35c;
+  --color-amber-400: #f5a524;
+  --color-amber-500: #e0901a;
+  --color-amber-600: #b87212;
+  --color-amber-700: #8a5510;
+  --color-amber-800: #5c3a0e;
+  --color-amber-900: #3a2a0c;
+  --color-amber-950: #1f1a0e;
+
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
 }
 
 html, body {
-  background-color: #0a0a0a;
-  color: #f5f5f5;
+  background-color: #0b0b0c;
+  color: #f4f4f5;
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
 }
 
-/* Custom sleek scrollbars */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+/* Números con ancho fijo para que no "bailen" los contadores */
+.font-mono, .tnum {
+  font-variant-numeric: tabular-nums;
 }
-::-webkit-scrollbar-track {
-  background: #0a0a0a;
+.font-mono {
+  letter-spacing: 0;
 }
-::-webkit-scrollbar-thumb {
-  background: #262626;
-  border-radius: 9999px;
+
+/* Sin degradados: superficies lisas en toda la app */
+[class*="bg-gradient-to-"] {
+  background-image: none !important;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #404040;
+
+/* Titulares grandes de cada pantalla */
+.screen-title {
+  font-size: 2rem;
+  line-height: 2.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
+
+/* Etiqueta de sección (MIS RUTINAS, ESTA SEMANA…) */
+.section-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #a1a1aa;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Bloques gris que "respiran" mientras carga algo */
+.skeleton {
+  background: #1a1a1d;
+  border-radius: 0.75rem;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* Entrada suave de pantallas y hojas */
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-sheet { animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-screen { animation: fade-in 0.18s ease-out; }
+@keyframes pop-in {
+  0% { transform: scale(0.85); opacity: 0; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.animate-pop { animation: pop-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet, .animate-screen, .animate-pop, .skeleton { animation: none; }
+}
+
+/* Barras de scroll discretas */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #0b0b0c; }
+::-webkit-scrollbar-thumb { background: #2e2e33; border-radius: 9999px; }
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }

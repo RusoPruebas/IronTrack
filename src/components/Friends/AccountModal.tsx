@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, Cloud, CloudUpload, CloudDownload, LogOut, KeyRound, Loader2, Users } from 'lucide-react';
+import { ChevronLeft, Cloud, CloudOff, LogOut, Lock, Loader2, Check } from 'lucide-react';
 import { friendsApi, FriendsError, timeAgo } from '../../utils/friendsApi';
 import { useMe } from './friendsStore';
-import { AvatarPicker, ErrorBox } from './shared';
+import { Avatar, ErrorBox, PhotoPicker } from './shared';
+import { ListGroup, MenuRow, Sheet } from '../ui/Sheet';
 
 interface Props {
   onClose: () => void;
@@ -11,18 +12,19 @@ interface Props {
 }
 
 const inputCls =
-  'w-full bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-neutral-600 outline-none';
+  'w-full h-12 bg-neutral-950 border border-neutral-700 focus:border-amber-400 rounded-xl px-3.5 text-[15px] text-white placeholder-neutral-500 outline-none';
 
 const fmtBytes = (b?: number | null) => (!b ? '' : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
 
-export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged, onGoToFriends }) => {
+/** Pantalla "Cuenta y copia en la nube" */
+export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged }) => {
   const me = useMe();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [auto, setAuto] = useState(() => friendsApi.getCloudSettings().autoBackup);
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(me?.display_name || '');
-  const [avatar, setAvatar] = useState(me?.avatar || '💪');
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [oldPass, setOldPass] = useState('');
@@ -35,200 +37,222 @@ export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged, onGoToFr
     try {
       await fn();
       setNotice(ok);
+      return true;
     } catch (e) {
       setError(e instanceof FriendsError ? e.message : e instanceof Error ? e.message : 'Algo ha fallado.');
+      return false;
     } finally {
       setBusy(null);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div className="fixed inset-0 z-50 bg-neutral-950 overflow-y-auto animate-screen">
       <div
-        className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-neutral-950 border border-neutral-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-4"
-        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+        className="max-w-lg mx-auto px-4 space-y-5"
+        style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top))', paddingBottom: 'calc(2rem + env(safe-area-inset-bottom))' }}
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            <Cloud className="w-5 h-5 text-sky-300" /> Cuenta y copia en la nube
-          </h2>
-          <button onClick={onClose} className="p-2 rounded-xl bg-neutral-900 text-neutral-400" aria-label="Cerrar">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <button onClick={onClose} className="h-11 -ml-1 flex items-center gap-0.5 text-neutral-400 text-[15px]">
+          <ChevronLeft className="w-5 h-5" />
+          Más
+        </button>
 
-        {!me ? (
-          <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-            <p className="text-sm text-neutral-300">
-              Para guardar tu copia en la nube y añadir amigos necesitas una cuenta (solo usuario y contraseña).
-            </p>
+        {me && (
+          <div className="flex flex-col items-center gap-2.5">
+            <Avatar user={me} size="xl" />
+            <div className="text-center">
+              <p className="text-xl font-bold">{me.display_name}</p>
+              <p className="text-[13px] text-neutral-400">@{me.username}</p>
+            </div>
             <button
-              onClick={onGoToFriends}
-              className="w-full py-3 rounded-xl bg-amber-400 text-neutral-950 text-sm font-black flex items-center justify-center gap-2"
+              onClick={() => {
+                setName(me.display_name);
+                setEditing(true);
+              }}
+              className="h-[34px] px-3.5 rounded-[10px] border border-neutral-700 text-neutral-300 text-[13px]"
             >
-              <Users className="w-4 h-4" /> Crear cuenta o entrar
+              Editar perfil
             </button>
           </div>
-        ) : (
-          <>
-            {notice && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-xs">{notice}</div>
-            )}
-            <ErrorBox msg={error} />
+        )}
 
-            {/* Copia */}
-            <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-              <div>
-                <p className="text-sm font-bold text-white">Copia en la nube</p>
-                <p className="text-xs text-neutral-400 mt-0.5">
-                  {me.backup_updated_at
-                    ? `Última copia ${timeAgo(me.backup_updated_at)} · ${fmtBytes(me.backup_bytes)}`
-                    : 'Todavía no hay ninguna copia guardada.'}
-                </p>
+        {notice && (
+          <div className="p-3 rounded-xl bg-[#0F2A20] text-[#7BD8B1] text-[13px] flex items-center gap-2">
+            <Check className="w-4 h-4" />
+            {notice}
+          </div>
+        )}
+        <ErrorBox msg={error} />
+
+        {me && (
+          <section className="space-y-2">
+            <h2 className="section-label px-1">Copia en la nube</h2>
+            <ListGroup>
+              <div className="flex items-center gap-3 px-4 py-3.5">
+                <span
+                  className={`w-9 h-9 rounded-[10px] flex items-center justify-center ${
+                    me.backup_updated_at ? 'bg-[#0F2A20] text-[#3FB68B]' : 'bg-neutral-800 text-neutral-400'
+                  }`}
+                >
+                  {me.backup_updated_at ? <Cloud className="w-5 h-5" /> : <CloudOff className="w-5 h-5" />}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-semibold">{me.backup_updated_at ? 'Todo guardado' : 'Sin copia todavía'}</span>
+                  <span className="block text-[13px] text-neutral-400">
+                    {me.backup_updated_at
+                      ? `Última copia ${timeAgo(me.backup_updated_at)} · ${fmtBytes(me.backup_bytes)}`
+                      : 'Pulsa «Guardar ahora» para hacer la primera'}
+                  </span>
+                </span>
               </div>
-              <label className="flex items-center justify-between gap-3">
-                <span className="text-xs text-neutral-300">
-                  Copia automática
-                  <span className="block text-[11px] text-neutral-500">Al terminar cada entreno y al abrir la app</span>
+              <label className="flex items-center gap-3 px-4 py-3.5">
+                <span className="flex-1">
+                  <span className="block text-[15px]">Copia automática</span>
+                  <span className="block text-xs text-neutral-500">Al terminar cada entreno y al abrir la app</span>
                 </span>
                 <input
                   type="checkbox"
+                  role="switch"
                   checked={auto}
                   onChange={(e) => {
                     setAuto(e.target.checked);
                     friendsApi.saveCloudSettings({ autoBackup: e.target.checked });
                   }}
-                  className="w-5 h-5 accent-amber-400"
+                  className="sr-only peer"
                 />
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => run('up', () => friendsApi.backupNow(), 'Copia guardada en la nube ✅')}
-                  disabled={!!busy}
-                  className="py-2.5 rounded-xl bg-sky-400 text-neutral-950 text-xs font-black flex items-center justify-center gap-1.5"
+                <span
+                  aria-hidden="true"
+                  className={`relative w-[50px] h-[30px] rounded-full transition-colors ${auto ? 'bg-[#3FB68B]' : 'bg-neutral-700'}`}
                 >
-                  {busy === 'up' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />}
-                  Guardar ahora
+                  <span className={`absolute top-[3px] w-6 h-6 rounded-full bg-white transition-all ${auto ? 'left-[23px]' : 'left-[3px]'}`} />
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-2 p-3">
+                <button
+                  onClick={() => run('up', () => friendsApi.backupNow(), 'Copia guardada en la nube')}
+                  disabled={!!busy}
+                  className="h-11 rounded-xl bg-neutral-100 text-neutral-950 text-sm font-bold flex items-center justify-center gap-1.5"
+                >
+                  {busy === 'up' && <Loader2 className="w-4 h-4 animate-spin" />}Guardar ahora
                 </button>
                 <button
                   onClick={() => setConfirmRestore(true)}
                   disabled={!!busy || !me.backup_updated_at}
-                  className="py-2.5 rounded-xl bg-neutral-800 text-neutral-200 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                  className="h-11 rounded-xl bg-neutral-800 text-white text-sm font-semibold disabled:opacity-40"
                 >
-                  <CloudDownload className="w-4 h-4" /> Recuperar
+                  Recuperar
                 </button>
               </div>
-              {confirmRestore && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-2">
-                  <p className="text-xs text-rose-200">
-                    Se sustituirán las rutinas, el historial y los récords de este móvil por los de la copia. ¿Seguro?
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() =>
-                        run(
-                          'down',
-                          async () => {
-                            await friendsApi.restoreBackup();
-                            setConfirmRestore(false);
-                            onDataChanged();
-                          },
-                          'Copia recuperada ✅'
-                        )
-                      }
-                      className="py-2 rounded-lg bg-rose-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                    >
-                      {busy === 'down' && <Loader2 className="w-4 h-4 animate-spin" />}Sí, recuperar
-                    </button>
-                    <button
-                      onClick={() => setConfirmRestore(false)}
-                      className="py-2 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-bold"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            </ListGroup>
+          </section>
+        )}
 
-            {/* Perfil */}
-            <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-              <p className="text-sm font-bold text-white">
-                Perfil <span className="text-neutral-500 font-normal text-xs">@{me.username}</span>
-              </p>
-              <input className={inputCls} value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
-              <AvatarPicker value={avatar} onChange={setAvatar} />
-              <button
-                onClick={() => run('prof', () => friendsApi.updateProfile(name, avatar), 'Perfil actualizado ✅')}
-                disabled={!!busy || !name.trim()}
-                className="w-full py-2.5 rounded-xl bg-neutral-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-              >
-                {busy === 'prof' && <Loader2 className="w-4 h-4 animate-spin" />}Guardar perfil
-              </button>
-            </div>
-
-            {/* Contraseña */}
-            <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-              <button onClick={() => setShowPass((v) => !v)} className="text-sm font-bold text-white flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-neutral-400" /> Cambiar contraseña
-              </button>
-              {showPass && (
-                <>
-                  <input
-                    className={inputCls}
-                    type="password"
-                    placeholder="Contraseña actual"
-                    value={oldPass}
-                    onChange={(e) => setOldPass(e.target.value)}
-                    autoComplete="current-password"
-                  />
-                  <input
-                    className={inputCls}
-                    type="password"
-                    placeholder="Nueva (mínimo 6)"
-                    value={newPass}
-                    onChange={(e) => setNewPass(e.target.value)}
-                    autoComplete="new-password"
-                  />
-                  <button
-                    onClick={() =>
-                      run(
-                        'pass',
-                        async () => {
-                          await friendsApi.changePassword(oldPass, newPass);
-                          setOldPass('');
-                          setNewPass('');
-                          setShowPass(false);
-                        },
-                        'Contraseña cambiada ✅'
-                      )
-                    }
-                    disabled={!!busy || newPass.length < 6 || !oldPass}
-                    className="w-full py-2.5 rounded-xl bg-neutral-800 text-white text-xs font-bold disabled:opacity-40"
-                  >
-                    Cambiar
-                  </button>
-                </>
-              )}
-            </div>
-
-            <button
-              onClick={() =>
-                run(
-                  'out',
-                  async () => {
-                    await friendsApi.logout();
-                  },
-                  'Sesión cerrada. Tus datos siguen en este móvil.'
-                )
-              }
-              className="w-full py-3 rounded-2xl bg-neutral-900 border border-neutral-800 text-rose-300 text-xs font-bold flex items-center justify-center gap-2"
-            >
-              <LogOut className="w-4 h-4" /> Cerrar sesión
-            </button>
-          </>
+        {me && (
+          <section className="space-y-2">
+            <h2 className="section-label px-1">Seguridad</h2>
+            <ListGroup>
+              <MenuRow icon={<Lock className="w-5 h-5" />} label="Cambiar contraseña" chevron onClick={() => setShowPass(true)} />
+              <MenuRow
+                icon={<LogOut className="w-5 h-5" />}
+                label="Cerrar sesión"
+                danger
+                onClick={() => run('out', () => friendsApi.logout(), 'Sesión cerrada')}
+              />
+            </ListGroup>
+            <p className="px-1 text-xs text-neutral-500">Al cerrar sesión, tus datos siguen en este móvil.</p>
+          </section>
         )}
       </div>
+
+      {/* Editar perfil */}
+      <Sheet open={editing} onClose={() => setEditing(false)} title="Editar perfil">
+        {me && (
+          <div className="space-y-4">
+            <PhotoPicker
+              user={me}
+              busy={busy === 'photo'}
+              onChange={(p) => {
+                run('photo', () => friendsApi.setPhoto(p), p ? 'Foto actualizada' : 'Foto quitada');
+              }}
+            />
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-neutral-400">Nombre</span>
+              <input className={inputCls} value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <button
+              onClick={async () => {
+                if (await run('prof', () => friendsApi.updateProfile(name, me.avatar), 'Perfil actualizado')) setEditing(false);
+              }}
+              disabled={!!busy || !name.trim()}
+              className="w-full h-12 rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center justify-center gap-2 disabled:opacity-40"
+            >
+              {busy === 'prof' && <Loader2 className="w-4 h-4 animate-spin" />}Guardar
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Recuperar copia */}
+      <Sheet
+        open={confirmRestore}
+        onClose={() => setConfirmRestore(false)}
+        title="¿Recuperar la copia?"
+        subtitle="Se sustituirán las rutinas, el historial y los récords de este móvil por los de la copia."
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => setConfirmRestore(false)} className="h-12 rounded-xl bg-neutral-800 text-white text-sm font-semibold">
+            Cancelar
+          </button>
+          <button
+            onClick={async () => {
+              const ok = await run('down', () => friendsApi.restoreBackup(), 'Copia recuperada');
+              setConfirmRestore(false);
+              if (ok) onDataChanged();
+            }}
+            className="h-12 rounded-xl bg-[#E5484D] text-white text-sm font-bold flex items-center justify-center gap-1.5"
+          >
+            {busy === 'down' && <Loader2 className="w-4 h-4 animate-spin" />}Sí, recuperar
+          </button>
+        </div>
+      </Sheet>
+
+      {/* Contraseña */}
+      <Sheet open={showPass} onClose={() => setShowPass(false)} title="Cambiar contraseña">
+        <div className="space-y-3">
+          <input
+            className={inputCls}
+            type="password"
+            placeholder="Contraseña actual"
+            aria-label="Contraseña actual"
+            value={oldPass}
+            onChange={(e) => setOldPass(e.target.value)}
+            autoComplete="current-password"
+          />
+          <input
+            className={inputCls}
+            type="password"
+            placeholder="Nueva (mínimo 6)"
+            aria-label="Contraseña nueva"
+            value={newPass}
+            onChange={(e) => setNewPass(e.target.value)}
+            autoComplete="new-password"
+          />
+          <button
+            onClick={async () => {
+              const ok = await run('pass', () => friendsApi.changePassword(oldPass, newPass), 'Contraseña cambiada');
+              if (ok) {
+                setOldPass('');
+                setNewPass('');
+                setShowPass(false);
+              }
+            }}
+            disabled={!!busy || newPass.length < 6 || !oldPass}
+            className="w-full h-12 rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold disabled:opacity-40"
+          >
+            Cambiar
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 };

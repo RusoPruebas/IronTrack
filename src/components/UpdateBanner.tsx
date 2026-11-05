@@ -62,7 +62,7 @@ export const UpdateBanner: React.FC = () => {
           href={release.apk_url}
           target="_blank"
           rel="noreferrer"
-          className="w-full py-2.5 rounded-xl bg-sky-400 text-neutral-950 text-xs font-black flex items-center justify-center gap-1.5"
+          className="w-full py-2.5 rounded-xl bg-sky-400 text-neutral-950 text-xs font-bold flex items-center justify-center gap-1.5"
         >
           <Download className="w-4 h-4" /> Descargar e instalar
         </a>

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, Plus, Trash2, Dumbbell, Folder, Sparkles, ChevronUp, ChevronDown } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Plus, Trash2, Dumbbell, GripVertical } from 'lucide-react';
+import { moveItem, useDragReorder } from '../../utils/useDragReorder';
 import { RoutineTemplate, Exercise } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { ExercisePickerModal } from '../LiveWorkout/ExercisePickerModal';
@@ -54,7 +55,10 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   const numberFieldClass =
-    'w-full bg-neutral-900 border border-neutral-800 focus:border-amber-400 rounded-lg px-1 py-1.5 text-center font-mono font-bold text-white outline-none';
+    'w-full h-10 bg-neutral-800 border border-transparent focus:border-amber-400 rounded-[10px] px-1 text-center font-mono text-[17px] font-semibold text-white outline-none';
+
+  const reorder = useCallback((from: number, to: number) => setRoutineExercises((prev) => cleanSupersets(moveItem(prev, from, to))), []);
+  const drag = useDragReorder(routineExercises.length, reorder, { delay: 120 });
 
   if (!isOpen) return null;
 
@@ -76,16 +80,6 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
 
   const handleRemoveExercise = (index: number) => {
     setRoutineExercises((prev) => cleanSupersets(prev.filter((_, i) => i !== index)));
-  };
-
-  const handleMoveExercise = (index: number, dir: -1 | 1) => {
-    setRoutineExercises((prev) => {
-      const to = index + dir;
-      if (to < 0 || to >= prev.length) return prev;
-      const next = [...prev];
-      [next[index], next[to]] = [next[to], next[index]];
-      return cleanSupersets(next);
-    });
   };
 
   const handlePatchEx = (index: number, patch: Record<string, unknown>) => {
@@ -120,296 +114,245 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-xl bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl flex flex-col h-[90vh] max-h-[750px]">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-          <div className="flex items-center gap-2">
-            <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-white"
-              style={{ backgroundColor: color }}
-            >
-              <Sparkles className="w-4 h-4 text-neutral-950" />
-            </div>
-            <h2 className="text-base font-bold text-white tracking-tight">
-              {routine ? 'Editar Rutina' : 'Crear Nueva Rutina'}
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white flex items-center justify-center transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+  const COLORS = ['#F5A524', '#5B8CFF', '#3FB68B', '#9B7BF0', '#EC6BA8', '#F25C54', '#2BB3B1'];
+  const labels = supersetLabels(routineExercises);
+  const fieldCls =
+    'w-full h-12 bg-neutral-900 border border-neutral-800 focus:border-amber-400 rounded-xl px-3.5 text-[15px] text-white placeholder-neutral-500 outline-none';
 
-        {/* Form Body */}
-        <form onSubmit={handleSave} className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
-          {/* Title */}
-          <div>
-            <label className="block text-xs text-neutral-400 mb-1">Nombre de la Rutina *</label>
+  return (
+    <div className="fixed inset-0 z-[55] bg-neutral-950 flex flex-col animate-screen">
+      <form onSubmit={handleSave} className="flex flex-col h-full">
+        <header
+          className="shrink-0 border-b border-neutral-900"
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        >
+          <div className="max-w-2xl mx-auto h-14 px-3 grid grid-cols-[auto_1fr_auto] items-center gap-2">
+            <button type="button" onClick={onClose} className="h-10 px-2 text-[15px] text-neutral-400">
+              Cancelar
+            </button>
+            <h2 className="text-center text-[15px] font-semibold text-white truncate">{routine ? 'Editar rutina' : 'Nueva rutina'}</h2>
+            <button
+              type="submit"
+              disabled={routineExercises.length === 0 || !title.trim()}
+              className="h-9 px-3.5 rounded-[10px] bg-amber-400 text-neutral-950 text-sm font-bold disabled:bg-neutral-800 disabled:text-neutral-500"
+            >
+              Guardar
+            </button>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto">
+          <div
+            className="max-w-2xl mx-auto px-4 pt-4 space-y-5"
+            style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom))' }}
+          >
             <input
               type="text"
               required
-              placeholder="ej. Push Day Pesado (Fuerza)"
+              placeholder="Nombre de la rutina"
+              aria-label="Nombre de la rutina"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full h-11 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl px-3 text-sm font-semibold text-white outline-none"
+              className="w-full bg-transparent text-[26px] font-bold tracking-tight text-white placeholder-neutral-600 outline-none"
             />
-          </div>
 
-          {/* Description & Folder */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1 flex items-center gap-1">
-                <Folder className="w-3.5 h-3.5" /> Carpeta / Grupo
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-neutral-400">Carpeta</span>
+                <input
+                  type="text"
+                  placeholder="Ej. Push Pull Legs"
+                  value={folder}
+                  onChange={(e) => setFolder(e.target.value)}
+                  className={fieldCls}
+                />
               </label>
-              <input
-                type="text"
-                placeholder="ej. Push Pull Legs"
-                value={folder}
-                onChange={(e) => setFolder(e.target.value)}
-                className="w-full h-10 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl px-3 text-xs text-white outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1">Color de etiqueta</label>
-              <div className="flex items-center gap-2 h-10">
-                {['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#ef4444'].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    style={{ backgroundColor: c }}
-                    className={`w-6 h-6 rounded-full transition-all ${
-                      color === c ? 'scale-125 ring-2 ring-white' : 'opacity-70 hover:opacity-100'
-                    }`}
-                  />
-                ))}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-neutral-400">Color</span>
+                <div className="h-12 flex items-center gap-1.5 flex-wrap">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setColor(c)}
+                      aria-label={`Color ${c}`}
+                      aria-pressed={color.toLowerCase() === c.toLowerCase()}
+                      style={{ backgroundColor: c }}
+                      className={`w-6 h-6 rounded-full ${color.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-offset-2 ring-offset-neutral-950 ring-white' : ''}`}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div>
-            <label className="block text-xs text-neutral-400 mb-1">Descripción u objetivo (opcional)</label>
-            <textarea
-              rows={2}
-              placeholder="Notas de calentamiento, progresión semanal, etc."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl p-2.5 text-xs text-white outline-none resize-none"
-            />
-          </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-neutral-400">Descripción (opcional)</span>
+              <textarea
+                rows={2}
+                placeholder="Objetivo, calentamiento, progresión…"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full bg-neutral-900 border border-neutral-800 focus:border-amber-400 rounded-xl p-3 text-[15px] text-white placeholder-neutral-500 outline-none resize-none"
+              />
+            </label>
 
-          {/* Exercises Section */}
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-neutral-300 uppercase tracking-wider">
-                Ejercicios ({routineExercises.length})
-              </span>
+            <section className="space-y-2.5">
+              <div className="flex items-baseline justify-between">
+                <h3 className="section-label">Ejercicios · {routineExercises.length}</h3>
+                {routineExercises.length > 1 && <span className="text-xs text-neutral-500">Arrastra ⋮⋮ para mover</span>}
+              </div>
+
+              {routineExercises.length === 0 ? (
+                <div className="flex flex-col items-center text-center gap-2 px-6 py-8 bg-neutral-900 rounded-2xl">
+                  <Dumbbell className="w-7 h-7 text-neutral-500" />
+                  <p className="text-sm text-neutral-400">Añade los ejercicios de esta rutina</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {routineExercises.map((item, idx) => {
+                    const ex = allExercises.find((e) => e.id === item.exerciseId);
+                    const ss = item.supersetId ? labels[item.supersetId] : undefined;
+                    const linked = isLinkedWithNext(routineExercises, idx);
+                    const b = drag.bind(idx);
+                    return (
+                      <div key={`${item.exerciseId}-${idx}`} ref={b.ref} style={drag.dragging ? b.style : undefined} className="space-y-2">
+                        <div className="relative bg-neutral-900 rounded-2xl p-3 space-y-3">
+                          {ss && <span aria-hidden="true" className="absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-amber-400" />}
+                          <div className="flex items-start gap-1.5">
+                            <button
+                              type="button"
+                              aria-label="Mantén pulsado para mover"
+                              onPointerDown={b.onPointerDown}
+                              onContextMenu={b.onContextMenu}
+                              style={{ touchAction: 'none' }}
+                              className="w-8 h-9 -ml-1 shrink-0 flex items-center justify-center text-neutral-500 cursor-grab"
+                            >
+                              <GripVertical className="w-5 h-5" />
+                            </button>
+                            <div className="flex-1 min-w-0 pt-1.5">
+                              {ss && (
+                                <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-400">Superserie {ss}</span>
+                              )}
+                              <p className="text-[15px] font-semibold text-white leading-5">{ex ? ex.name : 'Ejercicio'}</p>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Quitar ejercicio"
+                              onClick={() => handleRemoveExercise(idx)}
+                              className="w-9 h-9 shrink-0 rounded-lg text-neutral-500 flex items-center justify-center active:text-[#F27A73]"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-4 gap-2">
+                            <label className="block">
+                              <span className="block mb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Series</span>
+                              <NumericInput
+                                value={item.targetSets}
+                                min={1}
+                                max={20}
+                                fallback={1}
+                                onChange={(v) => handleUpdateEx(idx, 'targetSets', v)}
+                                className={numberFieldClass}
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block mb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Reps</span>
+                              <RepRangeInput
+                                min={item.repsMin}
+                                max={item.repsMax}
+                                onChange={({ min, max }) => handlePatchEx(idx, { repsMin: min, repsMax: max, defaultReps: max })}
+                                className={numberFieldClass}
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block mb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Kg</span>
+                              <NumericInput
+                                decimal
+                                value={item.defaultWeight ?? 0}
+                                min={0}
+                                max={1000}
+                                fallback={0}
+                                emptyWhenZero
+                                placeholder="—"
+                                onChange={(v) => handleUpdateEx(idx, 'defaultWeight', v)}
+                                className={numberFieldClass}
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block mb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Desc. s</span>
+                              <NumericInput
+                                value={item.restSeconds ?? 90}
+                                min={0}
+                                max={900}
+                                fallback={90}
+                                onChange={(v) => handleUpdateEx(idx, 'restSeconds', v)}
+                                className={numberFieldClass}
+                              />
+                            </label>
+                          </div>
+
+                          {ex?.equipment === 'polea' && (
+                            <div className="flex items-center gap-2 text-[13px] text-neutral-400">
+                              <span>Polea habitual</span>
+                              <CablePicker
+                                value={item.cableId}
+                                onChange={(id) => handlePatchEx(idx, { cableId: id })}
+                                className={`inline-flex max-w-full items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium ${
+                                  item.cableId ? 'bg-[#0F2233] text-[#8FB4FF]' : 'border border-dashed border-neutral-600 text-neutral-400'
+                                }`}
+                              />
+                            </div>
+                          )}
+
+                          <input
+                            type="text"
+                            placeholder="Nota fija (ej. asiento en el 4)"
+                            value={item.notes || ''}
+                            onChange={(e) => handleUpdateEx(idx, 'notes', e.target.value)}
+                            maxLength={200}
+                            className="w-full h-10 bg-transparent border-b border-neutral-800 focus:border-amber-400 px-0.5 text-[13px] italic text-neutral-300 placeholder-neutral-600 outline-none"
+                          />
+                        </div>
+
+                        {idx < routineExercises.length - 1 && (
+                          <div className="flex justify-center">
+                            <button
+                              type="button"
+                              onClick={() => setRoutineExercises((prev) => toggleLinkWithNext(prev, idx))}
+                              className={`h-7 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 ${
+                                linked ? 'bg-amber-950 text-amber-300' : 'text-neutral-500'
+                              }`}
+                            >
+                              {linked ? <Link2Off className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                              {linked ? 'Separar superserie' : 'Unir en superserie'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => setIsPickerOpen(true)}
-                className="px-3 py-1.5 bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 text-xs font-semibold rounded-xl border border-amber-400/20 transition flex items-center gap-1.5"
+                className="w-full h-[52px] rounded-2xl border border-dashed border-neutral-700 text-neutral-300 text-[15px] font-semibold flex items-center justify-center gap-2 active:bg-neutral-900"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Añadir Ejercicio</span>
+                <Plus className="w-5 h-5" />
+                Añadir ejercicio
               </button>
-            </div>
-
-            {routineExercises.length === 0 ? (
-              <div className="p-8 bg-neutral-950 border border-dashed border-neutral-800 rounded-2xl text-center space-y-2">
-                <Dumbbell className="w-8 h-8 mx-auto text-neutral-600" />
-                <p className="text-xs text-neutral-400">
-                  Añade los ejercicios que formarán parte de esta rutina
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {routineExercises.map((item, idx) => {
-                  const ex = allExercises.find((e) => e.id === item.exerciseId);
-                  const ssLabel = item.supersetId ? supersetLabels(routineExercises)[item.supersetId] : undefined;
-                  const linked = isLinkedWithNext(routineExercises, idx);
-                  return (
-                    <React.Fragment key={`${item.exerciseId}-${idx}`}>
-                    <div
-                      className={`p-3 bg-neutral-950 border rounded-2xl space-y-2 ${
-                        ssLabel ? 'border-violet-500/50' : 'border-neutral-800'
-                      }`}
-                    >
-                      {ssLabel && (
-                        <span className="inline-block text-[10px] font-bold uppercase tracking-wide text-violet-300 bg-violet-500/15 border border-violet-500/30 rounded-md px-1.5 py-px">
-                          Superserie {ssLabel}
-                        </span>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-5 h-5 shrink-0 rounded-lg bg-neutral-800 text-neutral-400 font-mono text-[10px] flex items-center justify-center font-bold">
-                            {idx + 1}
-                          </span>
-                          <span className="text-xs font-bold text-white leading-tight line-clamp-2">
-                            {ex ? ex.name : 'Ejercicio'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          <button
-                            type="button"
-                            aria-label="Subir ejercicio"
-                            disabled={idx === 0}
-                            onClick={() => handleMoveExercise(idx, -1)}
-                            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 disabled:opacity-25 disabled:hover:bg-transparent"
-                          >
-                            <ChevronUp className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Bajar ejercicio"
-                            disabled={idx === routineExercises.length - 1}
-                            onClick={() => handleMoveExercise(idx, 1)}
-                            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 disabled:opacity-25 disabled:hover:bg-transparent"
-                          >
-                            <ChevronDown className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Quitar ejercicio"
-                            onClick={() => handleRemoveExercise(idx)}
-                            className="text-neutral-500 hover:text-rose-400 p-1.5 ml-0.5"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Series, Reps, Peso, Descanso */}
-                      <div className="grid grid-cols-4 gap-2 text-[11px]">
-                        <label className="block">
-                          <span className="text-neutral-500 block mb-0.5">Series</span>
-                          <NumericInput
-                            value={item.targetSets}
-                            min={1}
-                            max={20}
-                            fallback={1}
-                            onChange={(v) => handleUpdateEx(idx, 'targetSets', v)}
-                            className={numberFieldClass}
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="text-neutral-500 block mb-0.5">Reps</span>
-                          <RepRangeInput
-                            min={item.repsMin}
-                            max={item.repsMax}
-                            onChange={({ min, max }) =>
-                              handlePatchEx(idx, { repsMin: min, repsMax: max, defaultReps: max })
-                            }
-                            className={numberFieldClass}
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="text-neutral-500 block mb-0.5">Peso (kg)</span>
-                          <NumericInput
-                            decimal
-                            value={item.defaultWeight ?? 0}
-                            min={0}
-                            max={1000}
-                            fallback={0}
-                            emptyWhenZero
-                            placeholder="—"
-                            onChange={(v) => handleUpdateEx(idx, 'defaultWeight', v)}
-                            className={numberFieldClass}
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="text-neutral-500 block mb-0.5">Desc. (s)</span>
-                          <NumericInput
-                            value={item.restSeconds ?? 90}
-                            min={0}
-                            max={900}
-                            fallback={90}
-                            onChange={(v) => handleUpdateEx(idx, 'restSeconds', v)}
-                            className={numberFieldClass}
-                          />
-                        </label>
-                      </div>
-                      <p className="text-[10px] text-neutral-600 -mt-1">
-                        Reps: un número (10) o un rango (8-12). El peso solo se usa si aún no has hecho este
-                        ejercicio; si no, se carga el de tu última sesión.
-                      </p>
-
-                      {ex?.equipment === 'polea' && (
-                        <div className="flex items-center gap-2 text-[11px] text-neutral-500">
-                          <span>Polea habitual:</span>
-                          <CablePicker
-                            value={item.cableId}
-                            onChange={(id) => handlePatchEx(idx, { cableId: id })}
-                          />
-                        </div>
-                      )}
-
-                      {/* Notas del ejercicio */}
-                      <input
-                        type="text"
-                        placeholder="Nota (ej. asiento en el 4, agarre cerrado...)"
-                        value={item.notes || ''}
-                        onChange={(e) => handleUpdateEx(idx, 'notes', e.target.value)}
-                        maxLength={200}
-                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-amber-400/60 rounded-lg px-2.5 py-1.5 text-[11px] text-neutral-200 placeholder-neutral-600 outline-none"
-                      />
-                    </div>
-                    {idx < routineExercises.length - 1 && (
-                      <div className="flex justify-center -my-1">
-                        <button
-                          type="button"
-                          onClick={() => setRoutineExercises((prev) => toggleLinkWithNext(prev, idx))}
-                          className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border ${
-                            linked
-                              ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
-                              : 'bg-neutral-900 text-neutral-500 border-neutral-800'
-                          }`}
-                        >
-                          {linked ? <Link2Off className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                          {linked ? 'Separar superserie' : 'Unir en superserie'}
-                        </button>
-                      </div>
-                    )}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            )}
+              <p className="text-xs leading-[18px] text-neutral-500">
+                Reps: un número (10) o un rango (8-12). El peso solo se usa la primera vez; luego se carga el de tu última sesión.
+              </p>
+            </section>
           </div>
+        </div>
+      </form>
 
-          {/* Action Buttons */}
-          <div className="pt-4 border-t border-neutral-800 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-medium rounded-xl transition"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={routineExercises.length === 0}
-              className={`px-5 py-2 text-xs font-bold rounded-xl transition shadow-md ${
-                routineExercises.length > 0
-                  ? 'bg-amber-400 hover:bg-amber-300 text-neutral-950 active:scale-95'
-                  : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-              }`}
-            >
-              Guardar Rutina
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {/* Exercise Picker Modal */}
-      <ExercisePickerModal
-        isOpen={isPickerOpen}
-        onClose={() => setIsPickerOpen(false)}
-        onSelectExercise={handleAddExercise}
-      />
+      <ExercisePickerModal isOpen={isPickerOpen} onClose={() => setIsPickerOpen(false)} onSelectExercise={handleAddExercise} />
     </div>
   );
 };

@@ -1,20 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Dumbbell,
-  CalendarCheck,
-  BookOpen,
-  Layers,
-  TrendingUp,
-  Play,
-  Download,
-  Flame,
-  Timer,
-  Award,
-  Users,
-  MoreHorizontal,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { ActiveWorkout } from '../types/gym';
-import { storage } from '../utils/storage';
 
 export type NavTab = 'routines' | 'history' | 'exercises' | 'friends' | 'tools' | 'analytics' | 'more';
 
@@ -32,158 +17,150 @@ interface NavigationProps {
   badges?: Partial<Record<NavTab, number>>;
 }
 
-export const Navigation: React.FC<NavigationProps> = ({
-  currentTab,
-  onSelectTab,
-  activeWorkout,
-  onOpenActiveWorkout,
-  onOpenBackupModal,
-  onStartEmptyWorkout,
-  badges = {},
-}) => {
+const sw = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+
+/** Iconos de la barra inferior (trazo más grueso en la pestaña activa) */
+export const NavIcon: React.FC<{ id: NavTab; active: boolean }> = ({ id, active }) => {
+  const w = active ? 2 : 1.8;
+  const p = { width: 24, height: 24, viewBox: '0 0 24 24', 'aria-hidden': true as const };
+  switch (id) {
+    case 'routines':
+      return <svg {...p} {...sw} strokeWidth={w}><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11" /></svg>;
+    case 'history':
+      return <svg {...p} {...sw} strokeWidth={w}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>;
+    case 'analytics':
+      return <svg {...p} {...sw} strokeWidth={w}><path d="M5 19V11M11 19V5M17 19v-6" /></svg>;
+    case 'friends':
+      return (
+        <svg {...p} {...sw} strokeWidth={w}>
+          <circle cx="9" cy="8.5" r="3.5" />
+          <path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5M16 5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.8 2.6 2.6 3 5.2" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...p} fill="currentColor">
+          <circle cx="5.5" cy="12" r="1.7" />
+          <circle cx="12" cy="12" r="1.7" />
+          <circle cx="18.5" cy="12" r="1.7" />
+        </svg>
+      );
+  }
+};
+
+const NAV_ITEMS: { id: NavTab; label: string }[] = [
+  { id: 'routines', label: 'Rutinas' },
+  { id: 'history', label: 'Historial' },
+  { id: 'analytics', label: 'Progreso' },
+  { id: 'friends', label: 'Amigos' },
+  { id: 'more', label: 'Más' },
+];
+
+const fmtElapsed = (sec: number) => {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+
+export const Navigation: React.FC<NavigationProps> = ({ currentTab, onSelectTab, activeWorkout, onOpenActiveWorkout, badges = {} }) => {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
     if (!activeWorkout) return;
-    const interval = setInterval(() => {
-      const sec = Math.floor((Date.now() - activeWorkout.startTime) / 1000);
-      setElapsed(Math.max(0, sec));
-    }, 1000);
+    const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - activeWorkout.startTime) / 1000)));
+    tick();
+    const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
   }, [activeWorkout]);
 
-  const formatElapsed = (sec: number) => {
-    const mins = Math.floor(sec / 60);
-    const secs = sec % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const navItems: { id: NavTab; label: string; icon: typeof Dumbbell }[] = [
-    { id: 'routines', label: 'Rutinas', icon: Dumbbell },
-    { id: 'history', label: 'Historial', icon: CalendarCheck },
-    { id: 'analytics', label: 'Progreso', icon: TrendingUp },
-    { id: 'friends', label: 'Amigos', icon: Users },
-    { id: 'more', label: 'Más', icon: MoreHorizontal },
-  ];
   const isActiveItem = (id: NavTab) => currentTab === id || (id === 'more' && MORE_TABS.includes(currentTab));
+  const doneSets = activeWorkout?.exercises.reduce((n, e) => n + e.sets.filter((s) => s.completed).length, 0) ?? 0;
+  const totalSets = activeWorkout?.exercises.reduce((n, e) => n + e.sets.length, 0) ?? 0;
 
   return (
     <>
-      {/* Desktop & Mobile Top Bar Contract */}
-      <header className="sticky top-0 z-30 h-14 bg-neutral-950/80 backdrop-blur-md border-b border-neutral-800/80 px-4 sm:px-6 flex items-center justify-between">
-        {/* Zone 1: Single text element wordmark */}
-        <div className="flex items-center gap-2">
-          <span className="font-extrabold text-base tracking-tight text-white flex items-center gap-2">
-            <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg" />
-            IronTrack Pro
-          </span>
-          <span className="text-[11px] font-mono text-neutral-500 hidden sm:inline">
-            · 100% Gratis
-          </span>
-        </div>
-
-        {/* Zone 2: Desktop clean text navigation links */}
-        <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-neutral-400">
-          {navItems.map((item) => (
+      {/* Ordenador: barra superior sencilla */}
+      <header className="hidden md:flex sticky top-0 z-30 h-14 bg-neutral-950/90 backdrop-blur border-b border-neutral-800 px-6 items-center justify-between">
+        <span className="font-bold text-base tracking-tight text-white flex items-center gap-2">
+          <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg" />
+          IronTrack
+        </span>
+        <nav className="flex items-center gap-1">
+          {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              className={`transition-colors hover:text-white ${
-                isActiveItem(item.id) ? 'text-amber-400' : ''
+              className={`h-9 px-3 rounded-lg text-sm font-medium transition-colors ${
+                isActiveItem(item.id) ? 'text-amber-400 bg-neutral-900' : 'text-neutral-400 hover:text-white'
               }`}
             >
               {item.label}
               {(badges[item.id] || 0) > 0 && (
-                <span className="ml-1 inline-block min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-4 text-center">
+                <span className="ml-1.5 inline-block min-w-4 h-4 px-1 rounded-full bg-[#F25C54] text-white text-[10px] font-bold leading-4 text-center">
                   {badges[item.id]}
                 </span>
               )}
             </button>
           ))}
         </nav>
-
-        {/* Zone 3: 1-2 primary actions */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onOpenBackupModal}
-            className="p-2 text-neutral-400 hover:text-white rounded-xl hover:bg-neutral-900 transition text-xs flex items-center gap-1.5"
-            title="Copia de seguridad y exportar"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Backup</span>
-          </button>
-
-          {!activeWorkout && (
-            <button
-              onClick={onStartEmptyWorkout}
-              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 active:scale-95 text-neutral-950 font-bold text-xs rounded-xl shadow-md shadow-amber-400/20 transition flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Flame className="w-3.5 h-3.5 fill-current" />
-              <span>Entrenar</span>
-            </button>
-          )}
-        </div>
       </header>
 
-      {/* Floating Active Workout Mini-Bar (if a workout is underway) */}
+      {/* Entreno minimizado: barra fina encima de la navegación */}
       {activeWorkout && (
-        <div
-          className="fixed md:bottom-4 left-3 right-3 sm:left-auto sm:right-6 sm:w-96 z-40 animate-in slide-in-from-bottom-3 duration-200"
-          style={{ bottom: window.innerWidth < 768 ? 'calc(4.5rem + env(safe-area-inset-bottom))' : undefined }}
+        <button
+          type="button"
+          onClick={onOpenActiveWorkout}
+          className="animate-sheet fixed z-40 left-3 right-3 md:left-auto md:right-6 md:w-96 md:bottom-6 h-14 px-3 rounded-2xl bg-neutral-800 border border-neutral-700 shadow-2xl flex items-center gap-3 text-left overflow-hidden"
+          style={{ bottom: typeof window !== 'undefined' && window.innerWidth < 768 ? 'calc(5.5rem + env(safe-area-inset-bottom))' : undefined }}
         >
-          <div
-            onClick={onOpenActiveWorkout}
-            className="p-3 bg-neutral-900/95 border border-amber-500/50 rounded-2xl shadow-2xl backdrop-blur-md flex items-center justify-between cursor-pointer hover:bg-neutral-850 active:scale-[0.99] transition group"
-          >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-xl bg-amber-400 text-neutral-950 flex items-center justify-center font-bold shrink-0">
-                <Play className="w-4 h-4 fill-current ml-0.5" />
-              </div>
-              <div className="truncate">
-                <span className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors block truncate">
-                  {activeWorkout.title || 'Entrenamiento en Vivo'}
-                </span>
-                <span className="text-[11px] font-mono text-amber-400 font-semibold flex items-center gap-1">
-                  <Timer className="w-3 h-3" />
-                  {formatElapsed(elapsed)} · {activeWorkout.exercises.length} ejercicios
-                </span>
-              </div>
-            </div>
-
-            <button className="px-3 py-1 bg-amber-400 text-neutral-950 font-bold text-xs rounded-xl shadow shrink-0">
-              Ver
-            </button>
-          </div>
-        </div>
+          <span
+            aria-hidden="true"
+            className="absolute left-0 bottom-0 h-[3px] bg-amber-400"
+            style={{ width: totalSets ? `${Math.round((doneSets / totalSets) * 100)}%` : '0%' }}
+          />
+          <span className="w-9 h-9 rounded-xl bg-amber-400 text-neutral-950 flex items-center justify-center shrink-0">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 4.5v15l13-7.5z" />
+            </svg>
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold text-white truncate">{activeWorkout.title || 'Entreno en curso'}</span>
+            <span className="block text-xs text-neutral-400 tnum">
+              {fmtElapsed(elapsed)} · {doneSets}/{totalSets} series
+            </span>
+          </span>
+          <span className="text-[13px] font-bold text-amber-400 shrink-0 pr-1">Volver</span>
+        </button>
       )}
 
-      {/* Mobile Fixed Bottom Navigation Bar */}
+      {/* Móvil: barra inferior */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800/80 px-1 flex items-start justify-around"
-        style={{ height: 'calc(4rem + env(safe-area-inset-bottom))', paddingBottom: 'env(safe-area-inset-bottom)' }}
+        aria-label="Navegación principal"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-neutral-950 border-t border-[#1F1F22] grid grid-cols-5 px-2"
+        style={{ height: 'calc(3.75rem + env(safe-area-inset-bottom))', paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = isActiveItem(item.id);
+        {NAV_ITEMS.map((item) => {
+          const active = isActiveItem(item.id);
+          const badge = badges[item.id] || 0;
           return (
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              className={`flex-1 min-w-0 h-16 flex flex-col items-center justify-center rounded-xl transition-all ${
-                isActive ? 'text-amber-400' : 'text-neutral-400 hover:text-neutral-200'
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-1 text-[11px] ${
+                active ? 'text-amber-400 font-semibold' : 'text-neutral-500 font-medium'
               }`}
             >
               <span className="relative">
-                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
-                {(badges[item.id] || 0) > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-4 text-center">
-                    {badges[item.id]}
+                <NavIcon id={item.id} active={active} />
+                {badge > 0 && (
+                  <span className="absolute -top-1 -right-2.5 min-w-4 h-4 px-1 rounded-full bg-[#F25C54] text-white text-[10px] font-bold leading-4 text-center">
+                    {badge}
                   </span>
                 )}
               </span>
-              <span className="text-[10px] sm:text-[11px] font-semibold tracking-tight mt-1 truncate max-w-full px-0.5">
-                {item.label}
-              </span>
+              {item.label}
             </button>
           );
         })}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, Copy, Check, Loader2, RefreshCw, Swords, UserPlus, Cloud, Users, Activity, Trophy } from 'lucide-react';
+import { ChevronLeft, Copy, Check, Loader2, RefreshCw, Swords, UserPlus, Users, Activity } from 'lucide-react';
+import { EmptyState, Segmented, Sheet, SkeletonRows, Chips } from '../ui/Sheet';
 import { CompetitionView } from '../Competition/CompetitionView';
 import { competitionService } from '../../utils/competitionService';
 import {
@@ -13,11 +14,11 @@ import {
   weekWorkoutsOf,
   WorkoutSummary,
 } from '../../utils/friendsApi';
-import { LIFT_BENCHMARKS, TIER_CONFIG } from '../../utils/ranks';
+import { LIFT_BENCHMARKS } from '../../utils/ranks';
 import { AuthPanel } from './AuthPanel';
 import { FriendProfileModal } from './FriendProfileModal';
 import { markInboxSeen, refreshOverview, unseenInbox, useMe, useOverview } from './friendsStore';
-import { Avatar, ErrorBox, FeedCard, OverallChip } from './shared';
+import { Avatar, ErrorBox, FeedCard, OverallChip, ReactionIcon, tierShort } from './shared';
 
 interface Props {
   onOpenAccount: () => void;
@@ -44,6 +45,7 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
   const [copied, setCopied] = useState(false);
   const [board, setBoard] = useState<BoardKey>('overall');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!friendsApi.isLoggedIn()) return;
@@ -92,9 +94,9 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
         <button
           type="button"
           onClick={() => setLiveDuel(false)}
-          className="mb-3 -ml-1 inline-flex items-center gap-1 text-xs font-semibold text-neutral-400 hover:text-white"
+          className="mb-2 -ml-1 h-11 inline-flex items-center gap-0.5 text-[15px] text-neutral-400"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft className="w-5 h-5" />
           Amigos
         </button>
         <CompetitionView />
@@ -138,6 +140,7 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
           : `Solicitud enviada a @${name}`
       );
       setAddName('');
+      setAddOpen(false);
       await refreshOverview();
     } catch (err) {
       setError(err instanceof FriendsError ? err.message : 'No se ha podido enviar.');
@@ -197,69 +200,77 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
     }
   };
 
+  const rowBtn = 'h-9 px-3.5 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1.5';
+
   return (
-    <div className="space-y-4 pb-24">
-      {/* Mi tarjeta */}
-      <div className="p-4 bg-gradient-to-br from-amber-500/15 via-neutral-900 to-neutral-900 border border-amber-500/25 rounded-3xl space-y-3">
-        <div className="flex items-center gap-3">
-          <Avatar user={me} size="lg" />
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-black text-white truncate">{me.display_name}</p>
-            <button onClick={copyUser} className="text-xs text-neutral-400 flex items-center gap-1">
-              @{me.username}
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-            <MyOverall />
-          </div>
+    <div className="space-y-5 max-w-2xl mx-auto">
+      {/* Título */}
+      <div className="flex items-center justify-between pt-1">
+        <h1 className="screen-title">Amigos</h1>
+        <div className="flex items-center gap-1.5">
           <button
             onClick={load}
-            className="p-2.5 rounded-xl bg-neutral-950/60 border border-neutral-800 text-neutral-300"
             aria-label="Actualizar"
+            className="w-10 h-10 rounded-xl text-neutral-400 flex items-center justify-center active:bg-neutral-900"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-[18px] h-[18px] ${loading ? 'animate-spin' : ''}`} />
           </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => setLiveDuel(true)}
-            className="py-2.5 rounded-xl bg-neutral-950/60 border border-neutral-800 text-xs font-bold text-neutral-200 flex items-center justify-center gap-1.5"
+            aria-label="Duelo en vivo"
+            className="w-10 h-10 rounded-xl bg-neutral-900 text-white flex items-center justify-center active:bg-neutral-800"
           >
-            <Swords className="w-4 h-4 text-amber-400" /> Duelo en vivo
+            <Swords className="w-[18px] h-[18px]" />
           </button>
           <button
-            onClick={onOpenAccount}
-            className="py-2.5 rounded-xl bg-neutral-950/60 border border-neutral-800 text-xs font-bold text-neutral-200 flex items-center justify-center gap-1.5"
+            onClick={() => setAddOpen(true)}
+            aria-label="Añadir amigo"
+            className="w-10 h-10 rounded-xl bg-neutral-900 text-white flex items-center justify-center active:bg-neutral-800"
           >
-            <Cloud className="w-4 h-4 text-sky-300" /> Cuenta y copia
+            <UserPlus className="w-[18px] h-[18px]" />
           </button>
         </div>
       </div>
 
+      <Segmented
+        label="Secciones de amigos"
+        value={section}
+        onChange={setSection}
+        options={[
+          { id: 'friends', label: 'Amigos' },
+          { id: 'feed', label: 'Actividad', badge: newInbox },
+          { id: 'ranking', label: 'Clasificación' },
+        ]}
+      />
+
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-xs">{notice}</div>
+        <div className="p-3 rounded-xl bg-[#0F2A20] text-[#7BD8B1] text-[13px] flex items-center gap-2">
+          <Check className="w-4 h-4 shrink-0" />
+          {notice}
+        </div>
       )}
       <ErrorBox msg={error} />
 
       {/* Retos */}
       {invites.map((inv) => (
-        <div key={inv.id} className="p-3.5 bg-amber-400/10 border border-amber-400/40 rounded-2xl space-y-2.5">
-          <div className="flex items-center gap-2.5">
-            <Avatar user={inv.from} size="sm" />
-            <p className="text-sm text-white min-w-0">
-              <b>{inv.from.display_name}</b> te reta a un duelo ⚔️
-              <span className="block text-[11px] text-neutral-400">{timeAgo(inv.created_at)}</span>
-            </p>
+        <div key={inv.id} className="p-4 bg-amber-950 border border-amber-900 rounded-2xl space-y-3">
+          <div className="flex items-center gap-3">
+            <Avatar user={inv.from} size="md" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] text-white">
+                <b className="font-semibold">{inv.from.display_name}</b> te reta a un duelo
+              </p>
+              <p className="text-xs text-amber-300/80">{timeAgo(inv.created_at)}</p>
+            </div>
+            <Swords className="w-5 h-5 text-amber-400 shrink-0" />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => acceptInvite(inv)}
-              className="py-2.5 rounded-xl bg-amber-400 text-neutral-950 text-xs font-black flex items-center justify-center gap-1.5"
-            >
-              {busyId === inv.id && <Loader2 className="w-4 h-4 animate-spin" />}Aceptar reto
+            <button onClick={() => acceptInvite(inv)} className={`${rowBtn} h-11 bg-amber-400 text-neutral-950 font-bold`}>
+              {busyId === inv.id && <Loader2 className="w-4 h-4 animate-spin" />}Aceptar
             </button>
             <button
               onClick={() => act(`d_${inv.id}`, () => friendsApi.declineInvite(inv))}
-              className="py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-300 text-xs font-bold"
+              className={`${rowBtn} h-11 bg-neutral-900/70 text-neutral-300`}
             >
               Ahora no
             </button>
@@ -267,177 +278,157 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
         </div>
       ))}
 
-      {/* Solicitudes recibidas */}
-      {incoming.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wide text-neutral-500">Solicitudes de amistad</h3>
-          {incoming.map((u) => (
-            <div key={u.id} className="p-3 bg-neutral-900 border border-neutral-800 rounded-2xl flex items-center gap-2.5">
-              <Avatar user={u} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-white truncate">{u.display_name}</p>
-                <p className="text-[11px] text-neutral-500 truncate">@{u.username}</p>
-              </div>
-              <button
-                onClick={() => act(u.id, () => friendsApi.respond(u.id, true))}
-                className="px-3 py-2 rounded-xl bg-amber-400 text-neutral-950 text-xs font-black"
-              >
-                {busyId === u.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Aceptar'}
-              </button>
-              <button
-                onClick={() => act(`r_${u.id}`, () => friendsApi.respond(u.id, false))}
-                className="px-2.5 py-2 rounded-xl bg-neutral-800 text-neutral-300 text-xs font-bold"
-              >
-                No
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Pestañas internas */}
-      <div className="flex p-1 bg-neutral-900 border border-neutral-800 rounded-2xl">
-        {(
-          [
-            ['friends', 'Amigos', Users],
-            ['feed', 'Actividad', Activity],
-            ['ranking', 'Clasificación', Trophy],
-          ] as const
-        ).map(([id, label, Icon]) => (
-          <button
-            key={id}
-            onClick={() => setSection(id)}
-            className={`flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              section === id ? 'bg-white text-neutral-950' : 'text-neutral-400'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
-            {id === 'feed' && newInbox > 0 && (
-              <span className="min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-4">{newInbox}</span>
-            )}
-          </button>
-        ))}
-      </div>
-
       {section === 'friends' && (
-        <div className="space-y-3">
-          <form onSubmit={handleAdd} className="flex gap-2">
-            <div className="relative flex-1 min-w-0">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500 text-sm">@</span>
-              <input
-                value={addName}
-                onChange={(e) => setAddName(e.target.value.toLowerCase().replace(/[^a-z0-9_.@]/g, ''))}
-                placeholder="usuario de tu amigo"
-                autoCapitalize="none"
-                autoCorrect="off"
-                className="w-full bg-neutral-900 border border-neutral-800 focus:border-amber-400 rounded-xl pl-7 pr-3 py-3 text-sm text-white placeholder-neutral-600 outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={adding || addName.replace('@', '').length < 3}
-              className="px-4 rounded-xl bg-amber-400 text-neutral-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
-            >
-              {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
-              Añadir
-            </button>
-          </form>
-
-          {!overview && loading && (
-            <div className="py-8 flex justify-center">
-              <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-            </div>
+        <div className="space-y-5">
+          {/* Solicitudes recibidas */}
+          {incoming.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="section-label">Solicitudes · {incoming.length}</h2>
+              <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                {incoming.map((u) => (
+                  <div key={u.id} className="px-4 py-3 flex items-center gap-3">
+                    <Avatar user={u} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[15px] font-semibold text-white truncate">{u.display_name}</p>
+                      <p className="text-[13px] text-neutral-500 truncate">@{u.username}</p>
+                    </div>
+                    <button onClick={() => act(u.id, () => friendsApi.respond(u.id, true))} className={`${rowBtn} bg-amber-400 text-neutral-950 font-bold`}>
+                      {busyId === u.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Aceptar'}
+                    </button>
+                    <button
+                      onClick={() => act(`r_${u.id}`, () => friendsApi.respond(u.id, false))}
+                      aria-label={`Rechazar a ${u.display_name}`}
+                      className={`${rowBtn} px-2.5 bg-neutral-800 text-neutral-300`}
+                    >
+                      No
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
 
+          {/* Invita */}
+          <button onClick={copyUser} className="w-full flex items-center gap-3 p-4 bg-neutral-900 rounded-2xl text-left active:bg-neutral-800/70">
+            <span className="w-10 h-10 rounded-xl bg-amber-950 text-amber-400 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold text-white">Invita a tu gente</span>
+              <span className="block text-[13px] text-neutral-400 truncate">
+                Tu usuario es <span className="text-amber-300 font-semibold">@{me.username}</span>
+              </span>
+            </span>
+            <span className={`shrink-0 text-[13px] font-semibold flex items-center gap-1 ${copied ? 'text-[#3FB68B]' : 'text-neutral-300'}`}>
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copied ? 'Copiado' : 'Copiar'}
+            </span>
+          </button>
+
+          {!overview && loading && <SkeletonRows rows={3} />}
+
           {overview && friends.length === 0 && (
-            <div className="p-5 bg-neutral-900 border border-neutral-800 rounded-2xl text-center space-y-1">
-              <p className="text-sm font-bold text-white">Aún no tienes amigos aquí</p>
-              <p className="text-xs text-neutral-400">
-                Pídeles su usuario y añádelos arriba, o pásales el tuyo: <b className="text-amber-300">@{me.username}</b>
-              </p>
-            </div>
+            <EmptyState
+              icon={<UserPlus className="w-6 h-6" />}
+              title="Aún no tienes amigos aquí"
+              text="Pídeles su usuario y añádelos para ver sus entrenos y competir."
+              action={{ label: 'Añadir amigo', onClick: () => setAddOpen(true) }}
+            />
           )}
 
           {friends.length > 0 && (
-            <div className="bg-neutral-900 border border-neutral-800 rounded-2xl divide-y divide-neutral-800/80">
-              {friends.map((f) => (
-                <div key={f.id} className="p-3 flex items-center gap-2.5">
-                  <button onClick={() => setOpenFriend(f)} className="flex items-center gap-2.5 min-w-0 flex-1 text-left">
-                    <Avatar user={f} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-white truncate">{f.display_name}</p>
-                      <OverallChip user={f} />
-                      <p className="text-[11px] text-neutral-500 truncate">
-                        {f.last_workout_at ? `Entrenó ${timeAgo(f.last_workout_at)}` : 'Sin entrenos compartidos'}
-                        {weekWorkoutsOf(f.summary) > 0 ? ` · ${weekWorkoutsOf(f.summary)} esta semana` : ''}
-                      </p>
+            <section className="space-y-2">
+              <h2 className="section-label">Tus amigos · {friends.length}</h2>
+              <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                {friends.map((f) => {
+                  const week = weekWorkoutsOf(f.summary);
+                  return (
+                    <div key={f.id} className="pl-4 pr-3 py-3 flex items-center gap-3">
+                      <button onClick={() => setOpenFriend(f)} className="flex items-center gap-3 min-w-0 flex-1 text-left">
+                        <Avatar user={f} size="md" />
+                        <span className="min-w-0">
+                          <span className="block text-[15px] font-semibold text-white truncate">{f.display_name}</span>
+                          <span className="block text-[13px] text-neutral-500 truncate">
+                            <OverallChip user={f} />
+                            {' · '}
+                            {f.last_workout_at ? `entrenó ${timeAgo(f.last_workout_at)}` : 'sin entrenos'}
+                            {week > 0 ? ` · ${week} esta semana` : ''}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        onClick={() => challenge(f)}
+                        disabled={!!busyId}
+                        className={`${rowBtn} bg-neutral-800 text-amber-300 shrink-0`}
+                        aria-label={`Retar a ${f.display_name}`}
+                      >
+                        {busyId === `ch_${f.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Retar'}
+                      </button>
                     </div>
-                  </button>
-                  <button
-                    onClick={() => challenge(f)}
-                    disabled={!!busyId}
-                    className="shrink-0 px-3 py-2 rounded-xl bg-neutral-800 text-amber-300 text-xs font-bold flex items-center gap-1"
-                    aria-label={`Retar a ${f.display_name}`}
-                  >
-                    {busyId === `ch_${f.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Swords className="w-4 h-4" />}
-                    Retar
-                  </button>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            </section>
           )}
 
           {outgoing.length > 0 && (
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-neutral-500">Esperando respuesta</h3>
-              {outgoing.map((u) => (
-                <div key={u.id} className="flex items-center justify-between gap-2 text-xs text-neutral-400 px-1">
-                  <span className="truncate">
-                    {u.avatar} {u.display_name} <span className="text-neutral-600">@{u.username}</span>
-                  </span>
-                  <button
-                    onClick={() => act(`o_${u.id}`, () => friendsApi.remove(u.id))}
-                    className="text-[11px] font-bold text-neutral-500 hover:text-rose-300 shrink-0"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              ))}
-            </div>
+            <section className="space-y-2">
+              <h2 className="section-label">Esperando respuesta</h2>
+              <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                {outgoing.map((u) => (
+                  <div key={u.id} className="px-4 py-2.5 flex items-center gap-3">
+                    <Avatar user={u} size="sm" />
+                    <span className="flex-1 min-w-0 text-sm text-neutral-300 truncate">
+                      {u.display_name} <span className="text-neutral-500">@{u.username}</span>
+                    </span>
+                    <button
+                      onClick={() => act(`o_${u.id}`, () => friendsApi.remove(u.id))}
+                      className="text-[13px] font-semibold text-neutral-500 shrink-0"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </div>
       )}
 
       {section === 'feed' && (
-        <div className="space-y-2.5">
-          {!feed && (
-            <div className="py-8 flex justify-center">
-              <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-            </div>
-          )}
-          {feed && feed.length === 0 && (
-            <div className="p-5 bg-neutral-900 border border-neutral-800 rounded-2xl text-center text-xs text-neutral-400">
-              Aquí saldrán tus entrenos y los de tus amigos cuando los terminéis.
-            </div>
-          )}
+        <div className="space-y-3">
           {(overview?.inbox.length || 0) > 0 && (
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-2">
-              <p className="text-xs font-bold text-white">Novedades en tus entrenos</p>
-              {overview!.inbox.slice(0, 6).map((i, k) => (
-                <div key={k} className="flex items-start gap-2 text-xs">
-                  <span className="text-base leading-none">{i.user.avatar}</span>
-                  <p className="min-w-0 flex-1 text-neutral-300">
-                    <b className="text-white">{i.user.display_name}</b>{' '}
-                    {i.kind === 'reaction' ? `reaccionó ${i.emoji}` : `comentó: “${i.body}”`}
-                    {i.title ? <span className="text-neutral-500"> en {i.title}</span> : null}
-                    <span className="block text-[10px] text-neutral-500">
-                      {timeAgo(i.at)}
+            <section className="space-y-2">
+              <h2 className="section-label">En tus entrenos</h2>
+              <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                {overview!.inbox.slice(0, 6).map((i, k) => (
+                  <div key={k} className="px-4 py-3 flex items-start gap-3">
+                    <span className="relative shrink-0">
+                      <Avatar user={i.user} size="sm" />
+                      {i.kind === 'reaction' && i.emoji && (
+                        <span className="absolute -bottom-1 -right-1 w-[18px] h-[18px] rounded-full bg-amber-400 text-neutral-950 flex items-center justify-center">
+                          <ReactionIcon emoji={i.emoji} size={11} />
+                        </span>
+                      )}
                     </span>
-                  </p>
-                </div>
-              ))}
-            </div>
+                    <p className="min-w-0 flex-1 text-sm text-neutral-300 leading-5">
+                      <b className="font-semibold text-white">{i.user.display_name}</b>{' '}
+                      {i.kind === 'reaction' ? 'reaccionó' : `comentó: “${i.body}”`}
+                      {i.title ? <span className="text-neutral-500"> en {i.title}</span> : null}
+                      <span className="block text-xs text-neutral-500">{timeAgo(i.at)}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {!feed && <SkeletonRows rows={2} tall />}
+          {feed && feed.length === 0 && (
+            <EmptyState
+              icon={<Activity className="w-6 h-6" />}
+              title="Todavía no hay actividad"
+              text="Aquí saldrán tus entrenos y los de tus amigos cuando los terminéis."
+            />
           )}
           {feed?.map((w) => (
             <FeedCard key={`${w.user?.id}_${w.workout_id}`} w={w} meId={me.id} />
@@ -446,6 +437,34 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
       )}
 
       {section === 'ranking' && <Leaderboard me={me} friends={friends} board={board} setBoard={setBoard} onOpen={setOpenFriend} />}
+
+      {/* Añadir amigo */}
+      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Añadir amigo" subtitle="Escribe su usuario de IronTrack">
+        <form onSubmit={handleAdd} className="space-y-3">
+          <div className="relative">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500">@</span>
+            <input
+              autoFocus
+              value={addName}
+              onChange={(e) => setAddName(e.target.value.toLowerCase().replace(/[^a-z0-9_.@]/g, ''))}
+              placeholder="usuario"
+              aria-label="Usuario de tu amigo"
+              autoCapitalize="none"
+              autoCorrect="off"
+              className="w-full h-12 bg-neutral-950 border border-neutral-700 focus:border-amber-400 rounded-xl pl-8 pr-3 text-base text-white placeholder-neutral-500 outline-none"
+            />
+          </div>
+          <ErrorBox msg={addOpen ? error : null} />
+          <button
+            type="submit"
+            disabled={adding || addName.replace('@', '').length < 3}
+            className="w-full h-12 rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center justify-center gap-2 disabled:opacity-40"
+          >
+            {adding && <Loader2 className="w-4 h-4 animate-spin" />}
+            Enviar solicitud
+          </button>
+        </form>
+      </Sheet>
 
       {openFriend && (
         <FriendProfileModal
@@ -460,17 +479,6 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
         />
       )}
     </div>
-  );
-};
-
-const MyOverall: React.FC = () => {
-  const o = useMemo(() => buildPublicStats().summary.overall, []);
-  if (!o) return <p className="text-[11px] text-neutral-500">Termina entrenos para tener rango</p>;
-  const cfg = TIER_CONFIG[o.tier];
-  return (
-    <p className={`text-[11px] font-bold ${cfg.textColor}`}>
-      {cfg.badge} {cfg.name.split(' ')[0]} · {o.score.toFixed(1).replace('.', ',')}
-    </p>
   );
 };
 
@@ -506,7 +514,7 @@ const Leaderboard: React.FC<{
     const s = u.summary || {};
     if (board === 'overall') {
       if (!s.overall) return null;
-      return { v: s.overall.score, label: s.overall.score.toFixed(1).replace('.', ','), sub: `${s.overall.badge} ${s.overall.tierName.split(' ')[0]}` };
+      return { v: s.overall.score, label: s.overall.score.toFixed(1).replace('.', ','), sub: s.overall.tierName.split(' ')[0] };
     }
     if (board === 'week') {
       const n = weekWorkoutsOf(s);
@@ -518,64 +526,79 @@ const Leaderboard: React.FC<{
     }
     const r = s.base?.[board];
     if (!r || typeof r.score !== 'number') return null;
-    const cfg = r.tier ? TIER_CONFIG[r.tier] : null;
     return {
       v: r.score,
       label: `${String(r.multiplier).replace('.', ',')}×`,
-      sub: `${cfg ? `${cfg.badge} ${cfg.name.split(' ')[0]} · ` : ''}${Math.round(r.e1rm)} kg`,
+      sub: `${r.tier ? `${tierShort(r.tier)} · ` : ''}${Math.round(r.e1rm)} kg`,
     };
   };
 
   const rows = people
     .map((u) => ({ u, val: valueOf(u) }))
     .sort((a, b) => (b.val?.v ?? -1) - (a.val?.v ?? -1));
+  const ranked = rows.filter((r) => r.val);
+  const podium = ranked.length >= 3 ? ranked.slice(0, 3) : [];
+  const rest = podium.length ? rows.slice(3) : rows;
+  const order = podium.length ? [podium[1], podium[0], podium[2]] : [];
 
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-        {boards.map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setBoard(id)}
-            className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
-              board === id ? 'bg-white text-neutral-950 font-bold' : 'bg-neutral-900 text-neutral-400'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl divide-y divide-neutral-800/80">
-        {rows.map(({ u, val }, i) => {
-          const isMe = u.id === me.id;
-          return (
-            <button
-              key={u.id}
-              onClick={() => !isMe && onOpen(u)}
-              className={`w-full p-3 flex items-center gap-2.5 text-left ${isMe ? 'bg-amber-400/5' : ''}`}
-            >
-              <span className={`w-6 text-center text-sm font-black ${i === 0 && val ? 'text-amber-400' : 'text-neutral-500'}`}>
-                {val ? (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1) : '–'}
-              </span>
-              <Avatar user={u} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-white truncate">
-                  {u.display_name}
-                  {isMe && <span className="text-[10px] text-amber-400 font-bold ml-1.5">TÚ</span>}
-                </p>
-                <p className="text-[11px] text-neutral-500 truncate">{val?.sub || 'Sin datos'}</p>
-              </div>
-              <span className="text-base font-black text-white font-mono shrink-0">{val?.label ?? '—'}</span>
-            </button>
-          );
-        })}
-      </div>
-      {friends.length === 0 && (
-        <p className="text-xs text-neutral-500 text-center">Añade amigos para competir en la clasificación.</p>
+    <div className="space-y-4">
+      <Chips value={board} onChange={setBoard} options={boards.map(([id, label]) => ({ id, label }))} />
+
+      {podium.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 items-end pt-2">
+          {order.map(({ u, val }) => {
+            const pos = podium.findIndex((p) => p.u.id === u.id);
+            const h = pos === 0 ? 'h-[104px]' : pos === 1 ? 'h-[80px]' : 'h-[64px]';
+            return (
+              <button key={u.id} onClick={() => u.id !== me.id && onOpen(u)} className="flex flex-col items-center gap-2 min-w-0">
+                <Avatar user={u} size={pos === 0 ? 'lg' : 'md'} ring={pos === 0} />
+                <span className="text-[13px] font-semibold text-white truncate max-w-full">{u.id === me.id ? 'Tú' : u.display_name}</span>
+                <span
+                  className={`w-full ${h} rounded-t-xl flex flex-col items-center justify-start pt-2.5 ${
+                    pos === 0 ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-900 text-white'
+                  }`}
+                >
+                  <span className="font-mono text-[22px] leading-6 font-bold">{val!.label}</span>
+                  <span className={`text-[11px] font-semibold ${pos === 0 ? 'text-neutral-900/70' : 'text-neutral-500'}`}>{pos + 1}º</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
       )}
-      <p className="text-[10px] text-neutral-500">
-        La puntuación va de 0 a 5 (1 = Principiante, 2 = Intermedio, 3 = Avanzado, 4 = Élite, 5 = Titán) y tiene en cuenta
-        el peso corporal de cada uno. Se actualiza cuando cada uno abre la app.
+
+      {rest.length > 0 && (
+        <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+          {rest.map(({ u, val }) => {
+            const isMe = u.id === me.id;
+            const i = rows.findIndex((r) => r.u.id === u.id);
+            return (
+              <button
+                key={u.id}
+                onClick={() => !isMe && onOpen(u)}
+                className={`w-full px-4 py-3 flex items-center gap-3 text-left ${isMe ? 'bg-amber-950/50' : ''}`}
+              >
+                <span className="w-6 text-center font-mono text-[15px] font-semibold text-neutral-500">{val ? i + 1 : '–'}</span>
+                <Avatar user={u} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-white truncate">
+                    {u.display_name}
+                    {isMe && <span className="ml-1.5 text-[11px] font-bold text-amber-400">TÚ</span>}
+                  </span>
+                  <span className="block text-[13px] text-neutral-500 truncate">{val?.sub || 'Sin datos'}</span>
+                </span>
+                <span className="font-mono text-lg font-bold text-white shrink-0">{val?.label ?? '—'}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {friends.length === 0 && <p className="text-[13px] text-neutral-500 text-center">Añade amigos para competir en la clasificación.</p>}
+      <p className="text-xs leading-[18px] text-neutral-500">
+        La puntuación va de 0 a 5 (1 Principiante · 2 Intermedio · 3 Avanzado · 4 Élite · 5 Titán) y tiene en cuenta el peso corporal
+        de cada uno.
       </p>
     </div>
   );

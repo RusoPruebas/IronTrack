@@ -117,8 +117,8 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85  animate-screen">
+      <div className="w-full max-w-2xl bg-neutral-900 rounded-2xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-start justify-between pb-3 border-b border-neutral-800">
           <div className="space-y-1">

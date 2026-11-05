@@ -42,8 +42,8 @@ export const WidgetHubModal: React.FC<WidgetHubModalProps> = ({
   const routines = storage.getRoutines();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85  animate-screen">
+      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-neutral-900 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
           <div className="flex items-center gap-2.5">
@@ -118,7 +118,7 @@ export const WidgetHubModal: React.FC<WidgetHubModalProps> = ({
               </div>
 
               {/* The Phone Widget Container */}
-              <div className="p-4 sm:p-5 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-neutral-800 rounded-3xl shadow-xl relative overflow-hidden space-y-3">
+              <div className="p-4 sm:p-5 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-neutral-800 rounded-2xl shadow-xl relative overflow-hidden space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
@@ -127,7 +127,7 @@ export const WidgetHubModal: React.FC<WidgetHubModalProps> = ({
                         IronTrack Widget
                       </span>
                     </div>
-                    <h3 className="text-base sm:text-lg font-black text-white">
+                    <h3 className="text-base sm:text-lg font-bold text-white">
                       {data.todayRoutine?.title || 'Rutina de Hoy'}
                     </h3>
                   </div>
@@ -194,20 +194,20 @@ export const WidgetHubModal: React.FC<WidgetHubModalProps> = ({
                 <div className="text-xs font-bold text-neutral-400 uppercase tracking-wider">
                   Widget 2×2: Racha y Tonelaje
                 </div>
-                <div className="p-4 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-neutral-800 rounded-3xl shadow-xl flex flex-col justify-between space-y-4">
+                <div className="p-4 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-neutral-800 rounded-2xl shadow-xl flex flex-col justify-between space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <Flame className="w-5 h-5 text-amber-400 fill-current" />
                       <span className="text-xs font-bold text-white">Racha</span>
                     </div>
-                    <span className="text-lg font-black font-mono text-amber-400">
+                    <span className="text-lg font-bold font-mono text-amber-400">
                       {data.streakDays} {data.streakDays === 1 ? 'DÍA' : 'DÍAS'}
                     </span>
                   </div>
 
                   <div className="space-y-1">
                     <div className="text-[11px] text-neutral-400">Volumen esta semana:</div>
-                    <div className="text-xl font-black font-mono text-white">
+                    <div className="text-xl font-bold font-mono text-white">
                       {(data.weeklyVolumeKg / 1000).toFixed(1)}k <span className="text-xs font-normal text-neutral-400">kg</span>
                     </div>
                   </div>
@@ -224,7 +224,7 @@ export const WidgetHubModal: React.FC<WidgetHubModalProps> = ({
                 <div className="text-xs font-bold text-neutral-400 uppercase tracking-wider">
                   Widget 4×1: Acceso Directo
                 </div>
-                <div className="p-4 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-neutral-800 rounded-3xl shadow-xl flex items-center justify-between gap-2">
+                <div className="p-4 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black border-2 border-neutral-800 rounded-2xl shadow-xl flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-xl bg-amber-400 text-neutral-950 flex items-center justify-center font-bold">
                       <Dumbbell className="w-4 h-4" />

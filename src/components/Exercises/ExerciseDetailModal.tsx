@@ -66,8 +66,8 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-        <div className="w-full max-w-xl bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl flex flex-col h-[90vh] max-h-[740px] overflow-hidden">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85  animate-screen">
+        <div className="w-full max-w-xl bg-neutral-900 rounded-2xl p-5 shadow-2xl flex flex-col h-[90vh] max-h-[740px] overflow-hidden">
           {/* Header */}
           <div className="flex items-start justify-between pb-3 border-b border-neutral-800">
             <div className="space-y-1">
@@ -97,7 +97,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               onClick={() => setActiveTab('stats')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
                 activeTab === 'stats'
-                  ? 'bg-amber-400 text-neutral-950 shadow-md shadow-amber-400/20'
+                  ? 'bg-amber-400 text-neutral-950'
                   : 'bg-neutral-800/60 text-neutral-400 hover:text-white'
               }`}
             >
@@ -109,7 +109,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               onClick={() => setActiveTab('muscles')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
                 activeTab === 'muscles'
-                  ? 'bg-amber-400 text-neutral-950 shadow-md shadow-amber-400/20'
+                  ? 'bg-amber-400 text-neutral-950'
                   : 'bg-neutral-800/60 text-neutral-400 hover:text-white'
               }`}
             >
@@ -121,7 +121,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               onClick={() => setActiveTab('video')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
                 activeTab === 'video'
-                  ? 'bg-amber-400 text-neutral-950 shadow-md shadow-amber-400/20'
+                  ? 'bg-amber-400 text-neutral-950'
                   : 'bg-neutral-800/60 text-neutral-400 hover:text-white'
               }`}
             >
@@ -142,7 +142,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="text-2xl">{rankResult.badge}</span>
-                      <span className={`text-base font-extrabold ${rankResult.textColor}`}>
+                      <span className={`text-base font-bold ${rankResult.textColor}`}>
                         {rankResult.tierName}
                       </span>
                       <span className="text-xs text-neutral-400">
@@ -320,7 +320,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                 </div>
                 <button
                   onClick={() => setIsVideoModalOpen(true)}
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow-md shadow-amber-400/20"
+                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Reproducir Video</span>

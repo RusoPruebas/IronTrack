@@ -1,67 +1,94 @@
-import React, { useState } from 'react';
-import {
-  Play,
-  Plus,
-  Dumbbell,
-  Sparkles,
-  Edit2,
-  Copy,
-  Trash2,
-  Flame,
-  Eye,
-  ArrowUpDown,
-  ChevronUp,
-  ChevronDown,
-  Check,
-} from 'lucide-react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Play, Plus, Dumbbell, Zap } from 'lucide-react';
 import { RoutineTemplate, ActiveWorkout, WorkoutExercise } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { RoutineEditorModal } from './RoutineEditorModal';
-import { RoutineDetailModal } from './RoutineDetailModal';
+import { RoutineDetailModal, estimateMinutes } from './RoutineDetailModal';
 import { buildFromRoutineItem } from '../../utils/workoutBuilder';
-import { formatRepRange } from '../../utils/progression';
+import { MUSCLE_LABELS } from '../../utils/stats';
+import { Chips, EmptyState } from '../ui/Sheet';
+import { moveItem, useDragReorder } from '../../utils/useDragReorder';
+import { haptics } from '../../utils/haptics';
 
 interface RoutineListViewProps {
   onStartWorkout: (workout: ActiveWorkout) => void;
 }
 
-export const RoutineListView: React.FC<RoutineListViewProps> = ({
-  onStartWorkout,
-}) => {
+const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+/** Lunes 00:00 de la semana actual */
+const startOfWeek = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+};
+
+export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout }) => {
   const [routines, setRoutines] = useState<RoutineTemplate[]>(() => storage.getRoutines());
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
   const [editingRoutine, setEditingRoutine] = useState<RoutineTemplate | null>(null);
   const [viewingRoutine, setViewingRoutine] = useState<RoutineTemplate | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [sortMode, setSortMode] = useState(false);
 
-  const allExercises = storage.getExercises();
+  const allExercises = useMemo(() => storage.getExercises(), []);
+  const history = useMemo(() => storage.getWorkoutHistory(), []);
 
-  // Get unique folders
-  const folders = Array.from(
-    new Set(routines.map((r) => r.folder).filter(Boolean))
-  ) as string[];
+  const folders = Array.from(new Set(routines.map((r) => r.folder).filter(Boolean))) as string[];
+  const folder = selectedFolder !== 'all' && !folders.includes(selectedFolder) ? 'all' : selectedFolder;
+  const filteredRoutines = routines.filter((r) => folder === 'all' || r.folder === folder);
 
-  const filteredRoutines = routines.filter((r) => {
-    if (selectedFolder === 'all') return true;
-    return r.folder === selectedFolder;
-  });
+  // "Hoy toca": la siguiente a la última rutina que hiciste (rotación)
+  const nextRoutine = useMemo(() => {
+    const usable = routines.filter((r) => r.exercises.length > 0);
+    if (usable.length === 0) return null;
+    const last = history.find((w) => w.routineSourceId && usable.some((r) => r.id === w.routineSourceId));
+    if (!last) return usable[0];
+    const i = usable.findIndex((r) => r.id === last.routineSourceId);
+    return usable[(i + 1) % usable.length];
+  }, [routines, history]);
 
-  // Mover una rutina arriba/abajo dentro de lo que se ve (respeta la carpeta elegida)
-  const handleMoveRoutine = (id: string, dir: -1 | 1) => {
-    const visible = filteredRoutines;
-    const pos = visible.findIndex((r) => r.id === id);
-    const other = visible[pos + dir];
-    if (pos < 0 || !other) return;
-    const next = [...routines];
-    const a = next.findIndex((r) => r.id === id);
-    const b = next.findIndex((r) => r.id === other.id);
-    [next[a], next[b]] = [next[b], next[a]];
-    setRoutines(next);
-    storage.saveRoutines(next);
-  };
+  // Días entrenados esta semana
+  const week = useMemo(() => {
+    const monday = startOfWeek().getTime();
+    const trained = new Set<number>();
+    history.forEach((w) => {
+      if (w.startTime >= monday) trained.add(Math.floor((w.startTime - monday) / 86400000));
+    });
+    const today = (new Date().getDay() + 6) % 7;
+    return DAY_LETTERS.map((l, i) => ({ l, done: trained.has(i), today: i === today, future: i > today }));
+  }, [history]);
+  const trainedThisWeek = week.filter((d) => d.done).length;
 
-  // Start empty workout
+  const musclesOf = (r: RoutineTemplate) =>
+    Array.from(
+      new Set(
+        r.exercises
+          .map((e) => allExercises.find((x) => x.id === e.exerciseId)?.category)
+          .filter(Boolean)
+          .map((c) => MUSCLE_LABELS[c!] || c!)
+      )
+    )
+      .slice(0, 3)
+      .join(', ');
+
+  // Mantener pulsado y arrastrar: reordena dentro de lo que se ve (respeta la carpeta)
+  const onReorder = useCallback(
+    (from: number, to: number) => {
+      setRoutines((prev) => {
+        const visible = prev.filter((r) => folder === 'all' || r.folder === folder);
+        const moved = moveItem(visible, from, to);
+        // Recoloca los visibles en sus mismos huecos de la lista completa
+        let k = 0;
+        const next = prev.map((r) => (folder === 'all' || r.folder === folder ? moved[k++] : r));
+        storage.saveRoutines(next);
+        return next;
+      });
+    },
+    [folder]
+  );
+  const { bind, dragging } = useDragReorder(filteredRoutines.length, onReorder);
+
   const handleStartEmptyWorkout = () => {
     const newWorkout: ActiveWorkout = {
       id: `workout_${Date.now()}`,
@@ -70,10 +97,10 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({
       exercises: [],
     };
     storage.saveActiveWorkout(newWorkout);
+    haptics.tap();
     onStartWorkout(newWorkout);
   };
 
-  // Start workout from a routine template with exact per-series weights
   const handleStartRoutine = (routine: RoutineTemplate) => {
     const workoutExercises: WorkoutExercise[] = routine.exercises.map((reItem) => {
       const ex = allExercises.find((e) => e.id === reItem.exerciseId) || {
@@ -84,7 +111,6 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({
       };
       return buildFromRoutineItem(reItem, ex);
     });
-
     const newWorkout: ActiveWorkout = {
       id: `workout_${Date.now()}`,
       title: routine.title,
@@ -92,12 +118,11 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({
       routineSourceId: routine.id,
       exercises: workoutExercises,
     };
-
     storage.saveActiveWorkout(newWorkout);
+    haptics.tap();
     onStartWorkout(newWorkout);
   };
 
-  // Duplicate routine
   const handleDuplicateRoutine = (routine: RoutineTemplate) => {
     const copy: RoutineTemplate = {
       ...routine,
@@ -107,319 +132,154 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({
     };
     storage.saveRoutine(copy);
     setRoutines(storage.getRoutines());
+    setViewingRoutine(copy);
   };
 
-  // Delete routine
-  const handleDeleteRoutine = (id: string) => {
-    if (confirm('¿Eliminar esta rutina? Podrás recrearla cuando quieras.')) {
-      storage.deleteRoutine(id);
-      setRoutines(storage.getRoutines());
-    }
+  const handleDeleteRoutine = (routine: RoutineTemplate) => {
+    storage.deleteRoutine(routine.id);
+    setRoutines(storage.getRoutines());
+    setViewingRoutine(null);
+  };
+
+  const openEditor = (r: RoutineTemplate | null) => {
+    setEditingRoutine(r);
+    setIsEditorOpen(true);
   };
 
   return (
-    <div className="space-y-5 pb-24">
-      {/* Top Banner: Free & Unlimited Perks */}
-      <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/20 rounded-3xl relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2.5 py-0.5 rounded-full border border-amber-400/30">
-                100% Gratis · Sin Límites
-              </span>
-              <span className="text-xs text-neutral-400 font-mono">
-                {routines.length} rutinas guardadas
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Tus Rutinas de Entrenamiento
-            </h1>
-            <p className="text-xs text-neutral-400 max-w-xl">
-              Crea todas las rutinas que quieras sin pagar suscripciones. Registra series, descansos y sobrecarga progresiva con pesos anteriores por serie estilo Hevy.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              onClick={handleStartEmptyWorkout}
-              className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 text-xs font-bold rounded-2xl border border-neutral-700 hover:border-neutral-600 transition flex items-center gap-2 shadow-sm"
-            >
-              <Flame className="w-4 h-4 text-amber-400" />
-              <span>Entrenamiento Libre</span>
-            </button>
-            <button
-              onClick={() => {
-                setEditingRoutine(null);
-                setIsEditorOpen(true);
-              }}
-              className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 active:scale-95 text-neutral-950 text-xs font-bold rounded-2xl shadow-lg shadow-amber-400/20 transition flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Nueva Rutina</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Folder Category Horizontal Filters */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+    <div className="space-y-6 max-w-2xl mx-auto">
+      {/* Título */}
+      <div className="flex items-center justify-between pt-1">
+        <h1 className="screen-title">Rutinas</h1>
         <button
-          onClick={() => setSelectedFolder('all')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
-            selectedFolder === 'all'
-              ? 'bg-white text-neutral-950 font-bold shadow-sm'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white hover:bg-neutral-800'
-          }`}
+          onClick={() => openEditor(null)}
+          aria-label="Nueva rutina"
+          className="w-10 h-10 rounded-xl bg-neutral-900 text-white flex items-center justify-center active:bg-neutral-800"
         >
-          Todas ({routines.length})
+          <Plus className="w-5 h-5" />
         </button>
-        {folders.map((folder) => {
-          const count = routines.filter((r) => r.folder === folder).length;
-          return (
-            <button
-              key={folder}
-              onClick={() => setSelectedFolder(folder)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
-                selectedFolder === folder
-                  ? 'bg-white text-neutral-950 font-bold shadow-sm'
-                  : 'bg-neutral-900 text-neutral-400 hover:text-white hover:bg-neutral-800'
-              }`}
-            >
-              {folder} ({count})
-            </button>
-          );
-        })}
       </div>
 
-      {/* Ordenar rutinas */}
-      {routines.length > 1 && (
-        <div className="flex items-center justify-between gap-2 -mt-1">
-          <p className="text-[11px] text-neutral-500 min-w-0">
-            {sortMode ? 'Usa las flechas para colocarlas a tu gusto.' : ''}
-          </p>
-          <button
-            onClick={() => setSortMode((v) => !v)}
-            className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
-              sortMode
-                ? 'bg-amber-400 text-neutral-950'
-                : 'bg-neutral-900 text-neutral-300 border border-neutral-800 hover:bg-neutral-800'
-            }`}
-          >
-            {sortMode ? <Check className="w-3.5 h-3.5" /> : <ArrowUpDown className="w-3.5 h-3.5" />}
-            {sortMode ? 'Listo' : 'Ordenar'}
+      {/* Hoy toca */}
+      {nextRoutine && (
+        <section className="bg-neutral-900 rounded-[20px] p-[18px] space-y-4">
+          <button onClick={() => setViewingRoutine(nextRoutine)} className="block w-full text-left space-y-1">
+            <span className="section-label text-amber-400">Hoy toca</span>
+            <span className="block text-[22px] leading-7 font-bold text-white tracking-tight">{nextRoutine.title}</span>
+            <span className="block text-[13px] text-neutral-400">
+              {nextRoutine.exercises.length} ejercicios · ≈{estimateMinutes(nextRoutine)} min
+              {musclesOf(nextRoutine) && ` · ${musclesOf(nextRoutine)}`}
+            </span>
           </button>
-        </div>
+          <button
+            onClick={() => handleStartRoutine(nextRoutine)}
+            className="w-full h-[50px] rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99]"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            Empezar entreno
+          </button>
+        </section>
       )}
 
-      {sortMode && (
-        <div className="space-y-2">
-          {filteredRoutines.map((routine, idx) => (
-            <div
-              key={routine.id}
-              className="flex items-center gap-3 p-3 bg-neutral-900/90 border border-neutral-800 rounded-2xl"
-            >
-              <span className="w-6 h-6 shrink-0 rounded-lg bg-neutral-800 text-neutral-400 font-mono text-[11px] flex items-center justify-center font-bold">
-                {idx + 1}
-              </span>
+      {/* Esta semana */}
+      <section className="space-y-2.5">
+        <div className="flex items-baseline justify-between">
+          <h2 className="section-label">Esta semana</h2>
+          <span className="text-[13px] text-neutral-400">
+            <span className="font-mono text-white font-semibold">{trainedThisWeek}</span>{' '}
+            {trainedThisWeek === 1 ? 'entreno' : 'entrenos'}
+          </span>
+        </div>
+        <div className="grid grid-cols-7 gap-1.5">
+          {week.map((d, i) => (
+            <div key={i} className="flex flex-col items-center gap-1.5">
+              <span className={`text-[11px] ${d.today ? 'text-white font-semibold' : 'text-neutral-500'}`}>{d.l}</span>
               <span
-                className="w-2.5 h-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: routine.color || '#f59e0b' }}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-white truncate">{routine.title}</p>
-                <p className="text-[11px] text-neutral-500 truncate">
-                  {routine.exercises.length} ejercicios{routine.folder ? ` · ${routine.folder}` : ''}
-                </p>
-              </div>
-              <button
-                aria-label="Subir rutina"
-                disabled={idx === 0}
-                onClick={() => handleMoveRoutine(routine.id, -1)}
-                className="p-2 rounded-xl bg-neutral-800 text-neutral-200 hover:bg-neutral-700 disabled:opacity-25"
+                className={`w-full h-9 rounded-[10px] flex items-center justify-center ${
+                  d.done ? 'bg-amber-400 text-neutral-950' : d.today ? 'border border-neutral-500' : d.future ? 'bg-neutral-900/50' : 'bg-neutral-900'
+                }`}
               >
-                <ChevronUp className="w-4 h-4" />
-              </button>
-              <button
-                aria-label="Bajar rutina"
-                disabled={idx === filteredRoutines.length - 1}
-                onClick={() => handleMoveRoutine(routine.id, 1)}
-                className="p-2 rounded-xl bg-neutral-800 text-neutral-200 hover:bg-neutral-700 disabled:opacity-25"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </button>
+                {d.done && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
+                )}
+              </span>
             </div>
           ))}
         </div>
-      )}
+      </section>
 
-      {/* Routine Cards Grid */}
-      <div className={sortMode ? 'hidden' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
-        {filteredRoutines.map((routine) => {
-          return (
-            <div
-              key={routine.id}
-              className="bg-neutral-900/90 border border-neutral-800/80 hover:border-neutral-700/80 rounded-3xl p-5 shadow-lg flex flex-col justify-between space-y-4 group transition-all"
-            >
-              <div className="space-y-3">
-                {/* Header */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full"
-                        style={{ backgroundColor: routine.color || '#f59e0b' }}
-                      />
-                      <span className="text-[11px] font-medium text-neutral-400">
-                        {routine.folder || 'Mis Rutinas'}
-                      </span>
-                      {routine.isPreset && (
-                        <span className="text-[10px] text-amber-400/90 font-mono font-semibold">
-                          Plantilla Pro
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="text-base font-bold text-white group-hover:text-amber-400 transition-colors">
-                      {routine.title}
-                    </h3>
-                  </div>
+      {/* Mis rutinas */}
+      <section className="space-y-2.5">
+        <div className="flex items-baseline justify-between">
+          <h2 className="section-label">Mis rutinas</h2>
+          {filteredRoutines.length > 1 && (
+            <span className="text-xs text-neutral-500">{dragging ? 'Suelta para colocarla' : 'Mantén pulsada para mover'}</span>
+          )}
+        </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => setViewingRoutine(routine)}
-                      className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-lg transition"
-                      title="Ver series y pesos anteriores"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingRoutine(routine);
-                        setIsEditorOpen(true);
-                      }}
-                      className="p-1.5 text-neutral-500 hover:text-neutral-200 hover:bg-neutral-800 rounded-lg transition"
-                      title="Editar rutina"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDuplicateRoutine(routine)}
-                      className="p-1.5 text-neutral-500 hover:text-neutral-200 hover:bg-neutral-800 rounded-lg transition"
-                      title="Duplicar rutina"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteRoutine(routine.id)}
-                      className="p-1.5 text-neutral-500 hover:text-rose-400 hover:bg-neutral-800 rounded-lg transition"
-                      title="Eliminar rutina"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
+        {folders.length > 0 && (
+          <Chips
+            value={folder}
+            onChange={setSelectedFolder}
+            options={[{ id: 'all', label: 'Todas' }, ...folders.map((f) => ({ id: f, label: f }))]}
+          />
+        )}
 
-                {routine.description && (
-                  <p className="text-xs text-neutral-400 line-clamp-2 leading-relaxed">
-                    {routine.description}
-                  </p>
-                )}
-
-                {/* Exercises preview with Previous Weights by series */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-neutral-500 uppercase tracking-wider">
-                    <span>{routine.exercises.length} Ejercicios:</span>
-                    <button
-                      onClick={() => setViewingRoutine(routine)}
-                      className="text-amber-400/90 hover:underline normal-case font-medium flex items-center gap-1"
-                    >
-                      <Eye className="w-3 h-3" />
-                      <span>Ver pesos anteriores</span>
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {routine.exercises.slice(0, 4).map((re, idx) => {
-                      const ex = allExercises.find((e) => e.id === re.exerciseId);
-                      const prevSets = storage.getPreviousSetsForExercise(re.exerciseId);
-
-                      return (
-                        <div
-                          key={idx}
-                          className="p-2 bg-neutral-950/60 rounded-xl border border-neutral-800/60 space-y-1"
-                        >
-                          <div className="flex items-center justify-between text-xs text-neutral-200">
-                            <div className="flex items-center gap-1.5 truncate">
-                              <span className="font-mono text-[10px] text-neutral-500 w-4">
-                                {idx + 1}.
-                              </span>
-                              <span className="font-semibold truncate">{ex ? ex.name : 'Ejercicio'}</span>
-                            </div>
-                            <span className="text-[11px] font-mono text-neutral-400 shrink-0 ml-2">
-                              {re.targetSets} × {formatRepRange(re.repsMin ?? re.defaultReps, re.repsMax ?? re.defaultReps) || 10}
-                            </span>
-                          </div>
-
-                          {/* Show previous weights per series */}
-                          {prevSets.length > 0 ? (
-                            <div className="flex items-center gap-1 flex-wrap pl-5 text-[10px]">
-                              <span className="text-neutral-500 font-mono">Última sesión:</span>
-                              {prevSets.slice(0, 4).map((s, sI) => (
-                                <span
-                                  key={sI}
-                                  className="font-mono bg-neutral-900 border border-neutral-700/80 px-1.5 py-0.5 rounded text-amber-400 font-semibold"
-                                >
-                                  S{sI + 1}: {s.weight}kg <span className="text-neutral-400 font-normal">({s.reps})</span>
-                                </span>
-                              ))}
-                              {prevSets.length > 4 && (
-                                <span className="text-neutral-500 font-mono text-[9px]">
-                                  +{prevSets.length - 4} más
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="pl-5 text-[10px] text-neutral-500 italic">
-                              Sin pesos anteriores registrados
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {routine.exercises.length > 4 && (
-                      <div className="text-[11px] text-neutral-500 italic pt-0.5">
-                        +{routine.exercises.length - 4} ejercicios más...
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="grid grid-cols-5 gap-2 pt-1">
+        {routines.length === 0 ? (
+          <EmptyState
+            icon={<Dumbbell className="w-6 h-6" />}
+            title="Aún no tienes rutinas"
+            text="Crea tu primera rutina con los ejercicios que haces normalmente."
+            action={{ label: 'Crear rutina', onClick: () => openEditor(null) }}
+          />
+        ) : (
+          <div className="bg-neutral-900 rounded-2xl">
+            {filteredRoutines.map((routine, idx) => {
+              const b = bind(idx);
+              return (
                 <button
+                  key={routine.id}
+                  type="button"
+                  ref={b.ref}
+                  onPointerDown={b.onPointerDown}
+                  onContextMenu={b.onContextMenu}
+                  onClickCapture={b.onClickCapture}
                   onClick={() => setViewingRoutine(routine)}
-                  className="col-span-2 py-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs rounded-2xl transition flex items-center justify-center gap-1.5"
-                  title="Ver series completas y pesos"
+                  style={b.style}
+                  data-dragging={b['data-dragging']}
+                  className={`w-full flex items-center gap-3 px-4 py-3.5 text-left bg-neutral-900 first:rounded-t-2xl last:rounded-b-2xl active:bg-neutral-800/60 data-[dragging=true]:bg-neutral-800 data-[dragging=true]:rounded-2xl ${
+                    idx > 0 ? 'border-t border-neutral-800' : ''
+                  }`}
                 >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Ver Pesos</span>
+                  <span className="w-1 h-10 rounded-full shrink-0" style={{ backgroundColor: routine.color || '#F5A524' }} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-semibold text-white truncate">{routine.title}</span>
+                    <span className="block text-[13px] text-neutral-400 truncate">
+                      {routine.exercises.length} ejercicios
+                      {musclesOf(routine) && ` · ${musclesOf(routine)}`}
+                    </span>
+                  </span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8B8B93" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
                 </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-                <button
-                  onClick={() => handleStartRoutine(routine)}
-                  className="col-span-3 py-3 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-2xl transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-md shadow-amber-400/20"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>Iniciar Rutina</span>
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {/* Entreno libre */}
+      <button
+        onClick={handleStartEmptyWorkout}
+        className="w-full h-[52px] rounded-2xl border border-dashed border-neutral-700 text-neutral-300 text-[15px] font-semibold flex items-center justify-center gap-2 active:bg-neutral-900"
+      >
+        <Zap className="w-4 h-4 text-amber-400" />
+        Entrenamiento libre
+      </button>
 
-      {/* Routine Detail Modal (Shows full previous series and PRs) */}
       {viewingRoutine && (
         <RoutineDetailModal
           routine={viewingRoutine}
@@ -429,10 +289,12 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({
             setViewingRoutine(null);
             handleStartRoutine(r);
           }}
+          onEdit={(r) => openEditor(r)}
+          onDuplicate={handleDuplicateRoutine}
+          onDelete={handleDeleteRoutine}
         />
       )}
 
-      {/* Routine Editor Modal */}
       {isEditorOpen && (
         <RoutineEditorModal
           routine={editingRoutine}
@@ -442,7 +304,9 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({
             setEditingRoutine(null);
           }}
           onSaved={() => {
-            setRoutines(storage.getRoutines());
+            const fresh = storage.getRoutines();
+            setRoutines(fresh);
+            setViewingRoutine((v) => (v ? fresh.find((r) => r.id === v.id) || null : v));
           }}
         />
       )}

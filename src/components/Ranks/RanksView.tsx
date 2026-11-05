@@ -121,16 +121,16 @@ export const RanksView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-200">
+    <div className="space-y-6 pb-24 animate-screen">
       {/* Top Banner: Level & Rank Progression */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-neutral-900 via-neutral-900 to-amber-950/40 border border-amber-500/30 rounded-3xl p-5 sm:p-6 shadow-2xl">
+      <div className="relative overflow-hidden bg-gradient-to-br from-neutral-900 via-neutral-900 to-amber-950/40 border border-amber-500/30 rounded-2xl p-5 sm:p-6 shadow-2xl">
         <div className="absolute top-0 right-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
           {/* Level & User Title */}
           <div className="flex items-center gap-4">
             <div className="relative">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-neutral-950 flex flex-col items-center justify-center font-black shadow-lg shadow-amber-400/25 border-2 border-amber-300">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-neutral-950 flex flex-col items-center justify-center font-bold border-2 border-amber-300">
                 <span className="text-[10px] sm:text-xs uppercase font-mono tracking-wider opacity-80">Nivel</span>
                 <span className="text-2xl sm:text-3xl leading-none">{xpDetails.level}</span>
               </div>
@@ -141,7 +141,7 @@ export const RanksView: React.FC = () => {
 
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                   {xpDetails.levelTitle}
                 </h1>
                 <span className="px-2.5 py-0.5 bg-amber-400/20 text-amber-300 border border-amber-400/30 rounded-full text-xs font-bold">
@@ -176,7 +176,7 @@ export const RanksView: React.FC = () => {
           </div>
           <div className="w-full bg-neutral-950 h-3 rounded-full overflow-hidden p-0.5 border border-neutral-800">
             <div
-              className="h-full bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 rounded-full transition-all duration-500 shadow-sm shadow-amber-400/50"
+              className="h-full bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 rounded-full transition-all duration-500"
               style={{ width: `${xpDetails.levelProgressPercent}%` }}
             />
           </div>
@@ -205,8 +205,8 @@ export const RanksView: React.FC = () => {
 
       {/* Edit Profile Modal */}
       {isEditingProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80  animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-neutral-900 rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
               <h3 className="text-base font-bold text-white">Configura tus Estándares de Fuerza</h3>
               <button
@@ -331,7 +331,7 @@ export const RanksView: React.FC = () => {
                 <div className="flex items-baseline justify-between pt-1">
                   <div>
                     <span className="text-[10px] text-neutral-400 block font-mono">1RM ESTIMADO</span>
-                    <div className="font-mono text-xl font-black text-white">
+                    <div className="font-mono text-xl font-bold text-white">
                       {hasData ? (
                         <>
                           {rank.current1RM} <span className="text-xs font-normal text-neutral-400">kg</span>
@@ -383,7 +383,7 @@ export const RanksView: React.FC = () => {
       <AllExerciseRanks ranks={allRanks} />
 
       {/* Section 2: Simulador Interactivo de Rangos */}
-      <div className="p-5 bg-neutral-900 border border-neutral-800 rounded-3xl space-y-4">
+      <div className="p-5 bg-neutral-900 rounded-2xl space-y-4">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-amber-400/20 text-amber-400 flex items-center justify-center font-bold">
             <Target className="w-4 h-4" />
@@ -444,7 +444,7 @@ export const RanksView: React.FC = () => {
             <span className="text-3xl">{simRankResult.badge}</span>
             <div>
               <div className="flex items-center gap-2">
-                <span className={`text-base font-extrabold ${simRankResult.textColor}`}>
+                <span className={`text-base font-bold ${simRankResult.textColor}`}>
                   Rango {simRankResult.tierName}
                 </span>
                 <span className="text-xs font-mono text-neutral-400">
@@ -489,7 +489,7 @@ export const RanksView: React.FC = () => {
               key={ach.id}
               className={`p-4 rounded-2xl border transition-all ${
                 ach.unlocked
-                  ? 'bg-neutral-900 border-amber-500/40 shadow-lg shadow-amber-500/5'
+                  ? 'bg-neutral-900 border-amber-500/40'
                   : 'bg-neutral-950/60 border-neutral-800/80 opacity-60'
               }`}
             >
@@ -515,7 +515,7 @@ export const RanksView: React.FC = () => {
       </div>
 
       {/* Section 4: Tabla de Referencia de Estándares Oficiales */}
-      <div className="p-5 bg-neutral-900 border border-neutral-800 rounded-3xl space-y-3">
+      <div className="p-5 bg-neutral-900 rounded-2xl space-y-3">
         <div className="flex items-center gap-2 text-white font-bold text-sm">
           <Shield className="w-4 h-4 text-amber-400" />
           <span>Tabla de Estándares de Fuerza para tu Peso ({profile.bodyWeight} kg)</span>

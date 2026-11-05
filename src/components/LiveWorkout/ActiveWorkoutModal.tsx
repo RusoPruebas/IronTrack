@@ -1,20 +1,23 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   X,
   Plus,
   Trash2,
   Check,
-  MoreVertical,
+  MoreHorizontal,
   Layers,
   ChevronDown,
   Dumbbell,
-  Timer as TimerIcon,
-  Sparkles,
   Play,
   History,
   Trophy,
   TrendingUp,
-  Target,
+  ArrowUpDown,
+  Replace,
+  StickyNote,
+  Timer as TimerIcon,
+  Copy,
+  GripVertical,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import {
@@ -41,6 +44,11 @@ import { buildFreshExercise, cableFilterFor } from '../../utils/workoutBuilder';
 import { cleanSupersets, isLinkedWithNext, supersetLabels, toggleLinkWithNext } from '../../utils/supersets';
 import { weightIncrement } from '../../utils/progression';
 import { Link2, Link2Off } from 'lucide-react';
+import { Sheet, ListGroup, MenuRow } from '../ui/Sheet';
+import { SwipeRow } from '../ui/SwipeRow';
+import { moveItem, useDragReorder } from '../../utils/useDragReorder';
+import { haptics } from '../../utils/haptics';
+import { MUSCLE_LABELS } from '../../utils/stats';
 import { formatRepRange, getProgressionSuggestion, ProgressionSuggestion } from '../../utils/progression';
 
 const REST_TIMER_KEY = 'irontrack_rest_timer';
@@ -176,13 +184,36 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   }, [suggestionKey]);
   const [appliedSuggestions, setAppliedSuggestions] = useState<Record<string, boolean>>({});
   const [showRirHelp, setShowRirHelp] = useState<string | null>(null);
+  void showRirHelp;
+  void setShowRirHelp;
+
+  // 2.1: hojas y menús
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [setSheet, setSetSheet] = useState<{ exId: string; setId: string } | null>(null);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [noteFor, setNoteFor] = useState<string | null>(null);
+  const [restFor, setRestFor] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ exId: string; set: WorkoutSet; index: number; key: number } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 4500);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const reorderExercises = useCallback((from: number, to: number) => {
+    setWorkout((prev) => {
+      if (!prev) return prev;
+      const u = { ...prev, exercises: cleanSupersets(moveItem(prev.exercises, from, to)) };
+      storage.saveActiveWorkout(u);
+      return u;
+    });
+  }, []);
+  const exDrag = useDragReorder(workout?.exercises.length ?? 0, reorderExercises, { delay: 200 });
 
   if (!isOpen || !workout) return null;
 
   const ssLabels = supersetLabels(workout.exercises);
 
-  // Columnas: serie | anterior | kg | reps | rir | ✓ | borrar
-  const setGridClass = 'grid grid-cols-[1.75rem_minmax(0,1fr)_3.75rem_3.25rem_2.5rem_2.25rem_1.25rem] gap-1.5';
 
   const formatElapsed = (sec: number) => {
     const hrs = Math.floor(sec / 3600);
@@ -378,6 +409,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     if (!text) return;
 
     sound.playVictory();
+    haptics.success();
     try {
       navigator.vibrate?.([80, 60, 80, 60, 160]);
       confetti({ particleCount: 70, spread: 70, origin: { y: 0.3 }, zIndex: 9999 });
@@ -529,439 +561,407 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     onClose();
   };
 
+  // ---- 2.1: acciones nuevas ----
+  const totalSetsCount = workout.exercises.reduce((s, e) => s + e.sets.length, 0);
+  const doneExercises = workout.exercises.filter((e) => e.sets.length > 0 && e.sets.every((s) => s.completed)).length;
+
+  // Borrar serie con opción de deshacer
+  const removeSetWithUndo = (exId: string, setId: string) => {
+    const ex = workout.exercises.find((e) => e.id === exId);
+    const index = ex?.sets.findIndex((s) => s.id === setId) ?? -1;
+    if (!ex || index < 0) return;
+    setUndo({ exId, set: ex.sets[index], index, key: Date.now() });
+    handleRemoveSet(exId, setId);
+  };
+
+  const handleUndo = () => {
+    if (!undo) return;
+    updateWorkout({
+      ...workout,
+      exercises: workout.exercises.map((e) => {
+        if (e.id !== undo.exId) return e;
+        const sets = [...e.sets];
+        sets.splice(Math.min(undo.index, sets.length), 0, undo.set);
+        return { ...e, sets };
+      }),
+    });
+    setUndo(null);
+  };
+
+  // Copiar una serie justo debajo (sin marcar)
+  const duplicateSet = (exId: string, setId: string) => {
+    updateWorkout({
+      ...workout,
+      exercises: workout.exercises.map((e) => {
+        if (e.id !== exId) return e;
+        const i = e.sets.findIndex((s) => s.id === setId);
+        if (i < 0) return e;
+        const copy: WorkoutSet = { ...e.sets[i], id: `s_${Date.now()}_c${i}`, completed: false };
+        const sets = [...e.sets];
+        sets.splice(i + 1, 0, copy);
+        return { ...e, sets };
+      }),
+    });
+    haptics.tap();
+  };
+
+  const updateExercise = (exId: string, patch: Partial<WorkoutExercise>) =>
+    updateWorkout({ ...workout, exercises: workout.exercises.map((e) => (e.id === exId ? { ...e, ...patch } : e)) });
+
+  // Cambiar un ejercicio por otro (mismo hueco, misma superserie)
+  const handleSwapExercise = (exId: string, exercise: Exercise) => {
+    updateWorkout({
+      ...workout,
+      exercises: workout.exercises.map((e) => {
+        if (e.id !== exId) return e;
+        const fresh = buildFreshExercise(exercise);
+        return { ...fresh, id: e.id, supersetId: e.supersetId, restSeconds: e.restSeconds ?? fresh.restSeconds };
+      }),
+    });
+  };
+
+  const menuEx = workout.exercises.find((e) => e.id === menuFor) || null;
+  const menuIndex = menuEx ? workout.exercises.indexOf(menuEx) : -1;
+  const sheetEx = setSheet ? workout.exercises.find((e) => e.id === setSheet.exId) : undefined;
+  const sheetSet = sheetEx?.sets.find((s) => s.id === setSheet?.setId);
+  const sheetSetIdx = sheetEx && sheetSet ? sheetEx.sets.indexOf(sheetSet) : -1;
+  const noteEx = workout.exercises.find((e) => e.id === noteFor);
+  const restEx = workout.exercises.find((e) => e.id === restFor);
+
+  const rirOf = (s: WorkoutSet) => s.rir ?? (typeof s.rpe === 'number' ? Math.max(0, Math.round(10 - s.rpe)) : undefined);
+  const fmtRest = (sec?: number) => {
+    const v = sec ?? 90;
+    return v >= 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : `${v} s`;
+  };
+
+  const SET_TYPES: { id: SetType; label: string; short: string; cls: string }[] = [
+    { id: 'normal', label: 'Normal', short: '', cls: 'bg-neutral-800 text-neutral-300' },
+    { id: 'calentamiento', label: 'Calentamiento', short: 'C', cls: 'bg-amber-950 text-amber-300' },
+    { id: 'dropset', label: 'Drop set', short: 'D', cls: 'bg-[#221A33] text-[#B8A4F5]' },
+    { id: 'fallo', label: 'Al fallo', short: 'F', cls: 'bg-[#3A1416] text-[#F27A73]' },
+  ];
+  const typeInfo = (t: SetType) => SET_TYPES.find((x) => x.id === t) || SET_TYPES[0];
+
+  // Columnas: serie | anterior | kg | reps | ✓
+  const gridCls = 'grid grid-cols-[2.25rem_minmax(0,1fr)_4.5rem_4rem_2.75rem] gap-2 items-center';
+
   return (
-    <div className="fixed inset-0 z-40 bg-neutral-950 flex flex-col overflow-hidden animate-in fade-in duration-200">
-      {/* Top Header Bar */}
-      <header
-        className="px-3 sm:px-4 border-b border-neutral-800 bg-neutral-900/90 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 z-10"
-        style={{ paddingTop: 'env(safe-area-inset-top)', minHeight: '4rem' }}
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+    <div className="fixed inset-0 z-40 bg-neutral-950 flex flex-col overflow-hidden animate-screen">
+      {/* Cabecera */}
+      <header className="shrink-0 bg-neutral-950 relative z-10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="flex items-center gap-2 px-3 h-14 max-w-2xl mx-auto">
           <button
             onClick={onClose}
-            className="w-10 h-10 shrink-0 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition"
-            title="Minimizar (el entrenamiento sigue activo)"
+            aria-label="Minimizar entreno"
+            title="Minimizar (el entreno sigue activo)"
+            className="w-10 h-10 shrink-0 rounded-xl text-neutral-300 flex items-center justify-center active:bg-neutral-900"
           >
-            <ChevronDown className="w-5 h-5" />
+            <ChevronDown className="w-6 h-6" />
           </button>
-          <div className="min-w-0 flex-1">
+          <div className="flex-1 min-w-0 text-center">
             <input
               type="text"
               value={workout.title}
               onChange={(e) => updateWorkout({ ...workout, title: e.target.value })}
-              className="w-full font-bold text-base text-white bg-transparent border-b border-transparent focus:border-amber-400 outline-none truncate"
+              aria-label="Nombre del entreno"
+              className="w-full text-center text-[15px] font-semibold text-white bg-transparent outline-none truncate"
             />
-            <div className="flex items-center gap-1.5 text-xs font-mono text-amber-400 font-semibold whitespace-nowrap">
-              <TimerIcon className="w-3.5 h-3.5 animate-pulse shrink-0" />
-              <span>{formatElapsed(elapsedSeconds)}</span>
-              <span className="text-neutral-500">·</span>
-              <span className="text-neutral-400 truncate">{completedSetsCount} series</span>
-            </div>
+            <p className="text-xs text-neutral-400">
+              <span className="font-mono text-amber-400 text-[13px] font-semibold">{formatElapsed(elapsedSeconds)}</span>
+              {workout.exercises.length > 0 && ` · ${doneExercises} de ${workout.exercises.length} ejercicios`}
+            </p>
           </div>
+          <button
+            onClick={handleFinishWorkout}
+            disabled={completedSetsCount === 0}
+            className="shrink-0 h-9 px-3.5 rounded-[10px] bg-amber-400 text-neutral-950 text-sm font-bold disabled:bg-neutral-800 disabled:text-neutral-500"
+          >
+            Finalizar
+          </button>
         </div>
-
-        <button
-          onClick={() => setShowDiscardConfirm(true)}
-          className="shrink-0 px-2.5 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 rounded-xl transition"
-        >
-          Descartar
-        </button>
+        <div className="h-[3px] bg-neutral-900">
+          <div
+            className="h-full bg-amber-400 transition-[width] duration-300"
+            style={{ width: totalSetsCount ? `${(completedSetsCount / totalSetsCount) * 100}%` : '0%' }}
+          />
+        </div>
       </header>
 
-      {/* Main Exercises Scroll Area */}
-      <main className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-4 pb-36">
-        {workout.exercises.length === 0 ? (
-          <div className="text-center py-20 px-4 space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-amber-400">
-              <Dumbbell className="w-8 h-8" />
+      {/* Ejercicios */}
+      <main className="flex-1 overflow-y-auto overscroll-contain">
+        <div
+          className="max-w-2xl mx-auto px-3 pt-3 space-y-3"
+          style={{ paddingBottom: restTimer ? '7.5rem' : 'calc(2rem + env(safe-area-inset-bottom))' }}
+        >
+          {workout.exercises.length === 0 ? (
+            <div className="flex flex-col items-center text-center gap-3 px-6 py-16">
+              <span className="w-14 h-14 rounded-2xl bg-neutral-900 text-neutral-400 flex items-center justify-center">
+                <Dumbbell className="w-7 h-7" />
+              </span>
+              <p className="text-[17px] font-semibold text-white">Entreno libre</p>
+              <p className="text-sm text-neutral-400 max-w-xs">Añade los ejercicios según los vayas haciendo.</p>
+              <button
+                onClick={() => setIsPickerOpen(true)}
+                className="mt-2 h-12 px-6 rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center gap-2"
+              >
+                <Plus className="w-5 h-5" />
+                Añadir ejercicio
+              </button>
             </div>
-            <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white">Comienza añadiendo tu primer ejercicio</h3>
-              <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                Selecciona entre más de 120 ejercicios o crea el tuyo propio. Puedes registrar pesos, series y descansos.
-              </p>
-            </div>
-            <button
-              onClick={() => setIsPickerOpen(true)}
-              className="px-5 py-3 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-2xl shadow-xl shadow-amber-400/20 inline-flex items-center gap-2 transition active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Añadir Ejercicio</span>
-            </button>
-          </div>
-        ) : (
-          workout.exercises.map((exItem, exIndex) => (
-            <React.Fragment key={exItem.id}>
-            <div
-              className={`bg-neutral-900 border rounded-3xl p-3 sm:p-5 shadow-lg space-y-3 ${
-                exItem.supersetId && ssLabels[exItem.supersetId] ? 'border-violet-500/50' : 'border-neutral-800'
-              }`}
-            >
-              {/* Exercise Card Header */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 shrink-0 rounded-xl bg-amber-400/10 text-amber-400 flex items-center justify-center font-bold text-xs">
-                    {exIndex + 1}
-                  </div>
-                  <div className="min-w-0">
-                    {exItem.supersetId && ssLabels[exItem.supersetId] && (
-                      <span className="inline-block mb-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-300 bg-violet-500/15 border border-violet-500/30 rounded-md px-1.5 py-px">
-                        Superserie {ssLabels[exItem.supersetId]}
-                      </span>
-                    )}
-                    <h3 className="text-[15px] font-bold text-white leading-tight break-words">
-                      {exItem.exercise.name}
-                    </h3>
-                    <div className="flex items-center gap-2 text-[11px] text-neutral-400 capitalize">
-                      <span>{exItem.exercise.category}</span>
-                      <span>·</span>
-                      <span className="text-neutral-500">{exItem.exercise.equipment.replace('_', ' ')}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center shrink-0 -mr-1">
-                  <button
-                    onClick={() => setExerciseHistoryTarget(exItem.exercise)}
-                    className="p-1.5 sm:p-2 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-xl transition"
-                    title="Ver historial de pesos anteriores de este ejercicio"
-                  >
-                    <History className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setLiveVideoExercise(exItem.exercise)}
-                    className="p-1.5 sm:p-2 text-amber-400 hover:text-amber-300 hover:bg-neutral-800 rounded-xl transition"
-                    title="Ver técnica y video tutorial"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      const firstSet = exItem.sets[0];
-                      setActivePlateCalcWeight(firstSet?.weight || 60);
-                      setActivePlateTargetSet({ exId: exItem.id, setId: firstSet?.id || '' });
-                    }}
-                    className="p-1.5 sm:p-2 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-xl transition"
-                    title="Calculadora de discos para este ejercicio"
-                  >
-                    <Layers className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleRemoveExercise(exItem.id)}
-                    className="p-1.5 sm:p-2 text-neutral-400 hover:text-rose-400 hover:bg-neutral-800 rounded-xl transition"
-                    title="Eliminar ejercicio"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Objetivo de reps + polea */}
-              {(exItem.repsMin || exItem.repsMax || exItem.exercise.equipment === 'polea') && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(exItem.repsMin || exItem.repsMax) && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-neutral-950 border border-neutral-800 text-[11px] font-semibold text-neutral-300">
-                      <Target className="w-3.5 h-3.5 text-amber-400" />
-                      {formatRepRange(exItem.repsMin, exItem.repsMax)} reps
-                    </span>
-                  )}
-                  {exItem.exercise.equipment === 'polea' && (
-                    <CablePicker value={exItem.cableId} onChange={(id) => handleChangeCable(exItem.id, id)} />
-                  )}
-                </div>
-              )}
-
-              {/* Sobrecarga progresiva */}
-              {(() => {
-                const sug = suggestions[exItem.id];
-                if (!sug || exItem.sets.every((s) => s.completed)) return null;
-                const applied = appliedSuggestions[exItem.id];
-                return (
-                  <div
-                    className={`flex items-start gap-2.5 p-2.5 rounded-2xl border ${
-                      sug.kind === 'increase'
-                        ? 'bg-emerald-500/10 border-emerald-500/30'
-                        : 'bg-neutral-950 border-neutral-800'
-                    }`}
-                  >
-                    <TrendingUp
-                      className={`w-4 h-4 mt-0.5 shrink-0 ${sug.kind === 'increase' ? 'text-emerald-400' : 'text-neutral-400'}`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className={`text-xs font-bold ${sug.kind === 'increase' ? 'text-emerald-300' : 'text-neutral-200'}`}>
-                        {sug.title}
-                      </p>
-                      <p className="text-[11px] text-neutral-400 leading-snug">{sug.detail}</p>
-                    </div>
-                    {sug.kind === 'increase' && (
-                      <button
-                        type="button"
-                        onClick={() => handleApplySuggestion(exItem.id, sug)}
-                        disabled={applied}
-                        className="shrink-0 self-center px-2.5 py-1.5 rounded-xl bg-emerald-500 text-neutral-950 text-[11px] font-bold active:scale-95 disabled:bg-neutral-800 disabled:text-emerald-400"
-                      >
-                        {applied ? '✓ Aplicado' : 'Aplicar'}
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Nota fija de la rutina */}
-              {exItem.routineNotes && (
-                <p className="text-[11px] text-amber-200/90 bg-amber-400/5 border border-amber-400/15 rounded-xl px-3 py-1.5">
-                  📝 {exItem.routineNotes}
-                </p>
-              )}
-
-              {/* Exercise Note */}
-              <input
-                type="text"
-                placeholder="Nota de hoy (ej. banco en agujero 4)..."
-                value={exItem.notes || ''}
-                onChange={(e) => {
-                  const updated = {
-                    ...workout,
-                    exercises: workout.exercises.map((eItem) =>
-                      eItem.id === exItem.id ? { ...eItem, notes: e.target.value } : eItem
-                    ),
-                  };
-                  updateWorkout(updated);
-                }}
-                className="w-full text-xs text-neutral-300 placeholder-neutral-600 bg-neutral-950/60 border border-neutral-800/80 rounded-xl px-3 py-1.5 outline-none focus:border-amber-400/50"
-              />
-
-              {/* Series (rejilla compacta que cabe en móvil sin desplazar) */}
-              <div className="space-y-1">
-                {showRirHelp === exItem.id && (
-                  <p className="text-[11px] text-neutral-400 bg-neutral-950/70 border border-neutral-800 rounded-lg px-2.5 py-1.5">
-                    <b className="text-neutral-200">RIR</b> = repeticiones que te quedaban en la recámara. 0 = al fallo,
-                    2 = podías hacer 2 más. Es opcional; si lo apuntas, la sugerencia de peso lo tiene en cuenta.
-                  </p>
-                )}
-                <div className={`${setGridClass} text-[10px] text-neutral-500 font-semibold uppercase tracking-wide px-0.5`}>
-                  <span className="text-center">Serie</span>
-                  <span className="text-center">Anterior</span>
-                  <span className="text-center">Kg</span>
-                  <span className="text-center">Reps</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowRirHelp((v) => (v === exItem.id ? null : exItem.id))}
-                    className="text-center uppercase underline decoration-dotted underline-offset-2"
-                  >
-                    RIR
-                  </button>
-                  <span className="text-center">
-                    <Check className="w-3.5 h-3.5 inline" />
-                  </span>
-                  <span />
-                </div>
-
-                {exItem.sets.map((set, setIdx) => {
-                  const isComplete = set.completed;
-                  const inputClass = `w-full h-9 rounded-xl border text-center font-mono font-bold text-sm outline-none transition ${
-                    isComplete
-                      ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
-                      : 'bg-neutral-950 border-neutral-700 focus:border-amber-400 text-white'
-                  }`;
-                  return (
-                    <div
-                      key={set.id}
-                      className={`${setGridClass} items-center py-1 px-0.5 rounded-xl transition-colors ${
-                        isComplete ? 'bg-emerald-950/25' : ''
-                      }`}
-                    >
-                      {/* Número / tipo de serie */}
-                      <button
-                        onClick={() => {
-                          const types: SetType[] = ['normal', 'calentamiento', 'dropset', 'fallo'];
-                          const nextType = types[(types.indexOf(set.type) + 1) % types.length];
-                          handleUpdateSet(exItem.id, set.id, 'type', nextType);
-                        }}
-                        className={`w-7 h-7 mx-auto rounded-lg text-xs font-bold flex items-center justify-center transition ${
-                          set.type === 'calentamiento'
-                            ? 'bg-amber-500/20 text-amber-400'
-                            : set.type === 'dropset'
-                            ? 'bg-purple-500/20 text-purple-400'
-                            : set.type === 'fallo'
-                            ? 'bg-rose-500/20 text-rose-400'
-                            : 'bg-neutral-800 text-neutral-300'
-                        }`}
-                        title={`Tipo: ${set.type} (toca para cambiar)`}
-                      >
-                        {set.type === 'calentamiento'
-                          ? 'W'
-                          : set.type === 'dropset'
-                          ? 'D'
-                          : set.type === 'fallo'
-                          ? 'F'
-                          : setIdx + 1}
-                      </button>
-
-                      {/* Anterior (toca para copiar) */}
-                      <div className="min-w-0 text-center font-mono text-[11px] tabular-nums">
-                        {set.previousWeight !== undefined ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleUpdateSet(exItem.id, set.id, 'weight', set.previousWeight || 0);
-                              if (set.previousReps) {
-                                handleUpdateSet(exItem.id, set.id, 'reps', set.previousReps);
-                              }
-                            }}
-                            className="max-w-full truncate text-amber-400/90 hover:text-amber-300 font-semibold px-1 py-0.5 rounded hover:bg-neutral-800"
-                            title="Toca para usar este peso y repeticiones"
-                          >
-                            {set.previousWeight}×{set.previousReps}
-                          </button>
-                        ) : (
-                          <span className="text-neutral-600">—</span>
-                        )}
-                      </div>
-
-                      {/* Peso */}
-                      <NumericInput
-                        decimal
-                        value={set.weight}
-                        min={0}
-                        max={1000}
-                        emptyWhenZero
-                        placeholder="0"
-                        ariaLabel="Peso en kg"
-                        onChange={(v) => handleUpdateSet(exItem.id, set.id, 'weight', v)}
-                        className={inputClass}
-                      />
-
-                      {/* Reps */}
-                      <NumericInput
-                        value={set.reps}
-                        min={0}
-                        max={200}
-                        emptyWhenZero
-                        placeholder="0"
-                        ariaLabel="Repeticiones"
-                        onChange={(v) => handleUpdateSet(exItem.id, set.id, 'reps', v)}
-                        className={inputClass}
-                      />
-
-                      {/* RIR: repeticiones que te quedaban (0 = al fallo) */}
-                      <select
-                        value={
-                          set.rir ?? (typeof set.rpe === 'number' ? Math.max(0, Math.round(10 - set.rpe)) : '')
-                        }
-                        onChange={(e) =>
-                          handleUpdateSet(
-                            exItem.id,
-                            set.id,
-                            'rir',
-                            e.target.value === '' ? undefined : parseInt(e.target.value, 10)
-                          )
-                        }
-                        aria-label="Repeticiones en reserva (RIR)"
-                        className="w-full h-9 bg-neutral-950 border border-neutral-800 text-neutral-400 text-[11px] rounded-lg px-0 text-center font-mono outline-none appearance-none"
-                      >
-                        <option value="">-</option>
-                        <option value="0">0</option>
-                        <option value="1">1</option>
-                        <option value="2">2</option>
-                        <option value="3">3</option>
-                        <option value="4">4</option>
-                        <option value="5">5+</option>
-                      </select>
-
-                      {/* Completar */}
-                      <button
-                        onClick={() => handleToggleCompleteSet(exItem.id, set.id)}
-                        aria-label="Marcar serie como hecha"
-                        className={`w-9 h-9 mx-auto rounded-xl flex items-center justify-center transition active:scale-90 ${
-                          isComplete
-                            ? 'bg-emerald-500 text-neutral-950 shadow-md shadow-emerald-500/30 font-bold'
-                            : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-500 hover:text-white'
-                        }`}
-                      >
-                        <Check className="w-4 h-4 stroke-[3]" />
-                      </button>
-
-                      {/* Borrar serie */}
-                      <button
-                        onClick={() => handleRemoveSet(exItem.id, set.id)}
-                        className="text-neutral-600 hover:text-rose-400 flex items-center justify-center h-9 rounded transition"
-                        title="Eliminar serie"
-                        aria-label="Eliminar serie"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Add Set Button */}
-              <div className="pt-2 flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleAddSet(exItem.id)}
-                    className="px-3.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 active:scale-95 text-neutral-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Añadir Serie</span>
-                  </button>
-                  <button
-                    onClick={() => handleAddDropSet(exItem.id)}
-                    className="px-2.5 py-1.5 bg-purple-500/15 hover:bg-purple-500/25 active:scale-95 text-purple-300 text-xs font-semibold rounded-xl inline-flex items-center gap-1 transition"
-                    title="Añadir drop set: misma serie con menos peso y sin descanso"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Drop</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-neutral-500">
-                    {isLinkedWithNext(workout.exercises, exIndex) ? 'Sin descanso' : `Descanso: ${exItem.restSeconds || 90}s`}
-                  </span>
-                </div>
-              </div>
-            </div>
-            {exIndex < workout.exercises.length - 1 && (
-              <div className="flex justify-center -my-1.5">
-                <button
-                  onClick={() => handleToggleSuperset(exIndex)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border transition ${
-                    isLinkedWithNext(workout.exercises, exIndex)
-                      ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
-                      : 'bg-neutral-950 text-neutral-500 border-neutral-800 hover:text-neutral-300'
+          ) : (
+            workout.exercises.map((exItem, exIndex) => {
+              const ss = exItem.supersetId ? ssLabels[exItem.supersetId] : undefined;
+              const linkedPrev = exIndex > 0 && isLinkedWithNext(workout.exercises, exIndex - 1);
+              const linkedNext = isLinkedWithNext(workout.exercises, exIndex);
+              const sug = suggestions[exItem.id];
+              const applied = appliedSuggestions[exItem.id];
+              const allDone = exItem.sets.length > 0 && exItem.sets.every((s) => s.completed);
+              let normalN = 0;
+              return (
+                <section
+                  key={exItem.id}
+                  className={`relative bg-neutral-900 rounded-2xl pt-3.5 pb-3 px-3 space-y-3 ${linkedPrev ? '-mt-1.5 rounded-t-md' : ''} ${
+                    linkedNext ? 'rounded-b-md' : ''
                   }`}
                 >
-                  {isLinkedWithNext(workout.exercises, exIndex) ? (
-                    <>
-                      <Link2Off className="w-3.5 h-3.5" /> Separar superserie
-                    </>
-                  ) : (
-                    <>
-                      <Link2 className="w-3.5 h-3.5" /> Unir en superserie
-                    </>
+                  {ss && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 w-[3px] bg-amber-400 ${linkedPrev ? 'top-0' : 'top-4'} ${linkedNext ? 'bottom-0' : 'bottom-4'}`}
+                    />
                   )}
-                </button>
-              </div>
-            )}
-            </React.Fragment>
-          ))
-        )}
 
-        {/* Big Add Exercise Button */}
-        {workout.exercises.length > 0 && (
+                  {/* Cabecera del ejercicio */}
+                  <div className="flex items-start gap-2 pl-1">
+                    <button
+                      type="button"
+                      onClick={() => setLiveVideoExercise(exItem.exercise)}
+                      className="flex-1 min-w-0 text-left"
+                    >
+                      {ss && (
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-0.5">
+                          Superserie {ss} · sin descanso entre ejercicios
+                        </span>
+                      )}
+                      <span className={`block text-[17px] leading-6 font-semibold ${allDone ? 'text-neutral-400' : 'text-white'}`}>
+                        {exItem.exercise.name}
+                      </span>
+                      <span className="block text-[13px] text-neutral-500">
+                        {MUSCLE_LABELS[exItem.exercise.category] || exItem.exercise.category}
+                        {(exItem.repsMin || exItem.repsMax) && ` · objetivo ${formatRepRange(exItem.repsMin, exItem.repsMax)} reps`}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => setMenuFor(exItem.id)}
+                      aria-label={`Opciones de ${exItem.exercise.name}`}
+                      className="w-10 h-10 -mr-1 -mt-1 shrink-0 rounded-xl text-neutral-400 flex items-center justify-center active:bg-neutral-800"
+                    >
+                      <MoreHorizontal className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* Polea y descanso */}
+                  <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                    {exItem.exercise.equipment === 'polea' && (
+                      <CablePicker
+                        value={exItem.cableId}
+                        onChange={(id) => handleChangeCable(exItem.id, id)}
+                        className={`inline-flex max-w-full items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium ${
+                          exItem.cableId ? 'bg-[#0F2233] text-[#8FB4FF]' : 'border border-dashed border-neutral-600 text-neutral-400'
+                        }`}
+                      />
+                    )}
+                    <button
+                      onClick={() => setRestFor(exItem.id)}
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-neutral-800 text-xs text-neutral-300"
+                    >
+                      <TimerIcon className="w-3.5 h-3.5" />
+                      {linkedNext ? 'Sin descanso' : fmtRest(exItem.restSeconds)}
+                    </button>
+                  </div>
+
+                  {/* Sugerencia: se aplica tocándola */}
+                  {sug && !allDone && (
+                    <button
+                      type="button"
+                      disabled={sug.kind !== 'increase' || applied}
+                      onClick={() => {
+                        handleApplySuggestion(exItem.id, sug);
+                        haptics.tap();
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left ${
+                        sug.kind === 'increase' ? 'bg-[#0F2A20]' : 'bg-neutral-800/60'
+                      }`}
+                    >
+                      <TrendingUp className={`w-4 h-4 shrink-0 ${sug.kind === 'increase' ? 'text-[#3FB68B]' : 'text-neutral-400'}`} />
+                      <span className="flex-1 min-w-0">
+                        <span className={`block text-[13px] font-semibold ${sug.kind === 'increase' ? 'text-[#7BD8B1]' : 'text-neutral-200'}`}>
+                          {sug.title}
+                        </span>
+                        <span className="block text-xs text-neutral-400 leading-4">{sug.detail}</span>
+                      </span>
+                      {sug.kind === 'increase' && (
+                        <span className="shrink-0 text-xs font-bold text-[#3FB68B]">{applied ? 'Aplicado ✓' : 'Aplicar'}</span>
+                      )}
+                    </button>
+                  )}
+
+                  {(exItem.routineNotes || exItem.notes) && (
+                    <div className="pl-1 space-y-0.5">
+                      {exItem.routineNotes && <p className="text-[13px] italic text-neutral-400">{exItem.routineNotes}</p>}
+                      {exItem.notes && (
+                        <button onClick={() => setNoteFor(exItem.id)} className="block text-left text-[13px] italic text-amber-300/90">
+                          Hoy: {exItem.notes}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Series */}
+                  <div className="space-y-1">
+                    <div className={`${gridCls} px-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500`}>
+                      <span className="text-center">Serie</span>
+                      <span>Anterior</span>
+                      <span className="text-center">Kg</span>
+                      <span className="text-center">Reps</span>
+                      <span />
+                    </div>
+                    {exItem.sets.map((set) => {
+                      const t = typeInfo(set.type);
+                      if (set.type !== 'calentamiento') normalN++;
+                      const label = t.short || String(normalN);
+                      const done = set.completed;
+                      const rir = rirOf(set);
+                      const inputCls = `w-full h-10 rounded-[10px] text-center font-mono text-[17px] font-semibold outline-none border ${
+                        done
+                          ? 'bg-transparent border-transparent text-[#7BD8B1]'
+                          : 'bg-neutral-800 border-transparent focus:border-amber-400 text-white'
+                      }`;
+                      return (
+                        <SwipeRow
+                          key={set.id}
+                          onSwipeLeft={() => removeSetWithUndo(exItem.id, set.id)}
+                          onSwipeRight={() => duplicateSet(exItem.id, set.id)}
+                        >
+                          <div className={`${gridCls} px-1 py-1 ${done ? 'bg-[#0F2A20]/60' : ''}`}>
+                            <button
+                              type="button"
+                              onClick={() => setSetSheet({ exId: exItem.id, setId: set.id })}
+                              aria-label={`Opciones de la serie ${label}`}
+                              className={`w-8 h-8 mx-auto rounded-lg font-mono text-[15px] font-semibold flex items-center justify-center ${t.cls}`}
+                            >
+                              {label}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={set.previousWeight === undefined || done}
+                              onClick={() => {
+                                handleUpdateSet(exItem.id, set.id, 'weight', set.previousWeight || 0);
+                                if (set.previousReps) handleUpdateSet(exItem.id, set.id, 'reps', set.previousReps);
+                              }}
+                              className="min-w-0 text-left font-mono text-[15px] text-neutral-500 truncate"
+                              title="Toca para copiar"
+                            >
+                              {set.previousWeight !== undefined ? `${set.previousWeight} × ${set.previousReps ?? '–'}` : '—'}
+                            </button>
+                            <NumericInput
+                              decimal
+                              value={set.weight}
+                              min={0}
+                              max={1000}
+                              emptyWhenZero
+                              placeholder="0"
+                              ariaLabel="Peso en kg"
+                              onChange={(v) => handleUpdateSet(exItem.id, set.id, 'weight', v)}
+                              className={inputCls}
+                            />
+                            <div className="relative">
+                              <NumericInput
+                                value={set.reps}
+                                min={0}
+                                max={200}
+                                emptyWhenZero
+                                placeholder="0"
+                                ariaLabel="Repeticiones"
+                                onChange={(v) => handleUpdateSet(exItem.id, set.id, 'reps', v)}
+                                className={inputCls}
+                              />
+                              {rir !== undefined && (
+                                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1 rounded bg-neutral-700 text-[9px] font-bold leading-[13px] text-neutral-200 whitespace-nowrap pointer-events-none">
+                                  RIR {rir >= 5 ? '5+' : rir}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => {
+                                haptics.tap();
+                                handleToggleCompleteSet(exItem.id, set.id);
+                              }}
+                              aria-label={done ? 'Desmarcar serie' : 'Marcar serie como hecha'}
+                              aria-pressed={done}
+                              className={`w-10 h-10 mx-auto rounded-[10px] flex items-center justify-center transition active:scale-90 ${
+                                done ? 'bg-[#3FB68B] text-neutral-950' : 'bg-neutral-800 text-neutral-500'
+                              }`}
+                            >
+                              <Check className="w-5 h-5" strokeWidth={3} />
+                            </button>
+                          </div>
+                        </SwipeRow>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-[1fr_auto] gap-2">
+                    <button
+                      onClick={() => handleAddSet(exItem.id)}
+                      className="h-10 rounded-[10px] bg-neutral-800 text-neutral-200 text-sm font-semibold flex items-center justify-center gap-1.5 active:bg-neutral-700"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Añadir serie
+                    </button>
+                    <button
+                      onClick={() => handleAddDropSet(exItem.id)}
+                      title="Misma serie con ~20 % menos de peso y sin descanso"
+                      className="h-10 px-3.5 rounded-[10px] bg-[#221A33] text-[#B8A4F5] text-sm font-semibold active:opacity-80"
+                    >
+                      Drop set
+                    </button>
+                  </div>
+                </section>
+              );
+            })
+          )}
+
+          {workout.exercises.length > 0 && (
+            <button
+              onClick={() => setIsPickerOpen(true)}
+              className="w-full h-[52px] rounded-2xl border border-dashed border-neutral-700 text-neutral-300 text-[15px] font-semibold flex items-center justify-center gap-2 active:bg-neutral-900"
+            >
+              <Plus className="w-5 h-5" />
+              Añadir ejercicio
+            </button>
+          )}
+
+          <div className="flex items-center justify-center gap-4 pt-2 text-xs text-neutral-500">
+            <span>
+              Volumen <span className="font-mono text-neutral-300">{totalVolumeKg.toLocaleString('es-ES')}</span> kg
+            </span>
+            <span>
+              Series <span className="font-mono text-neutral-300">{completedSetsCount}/{totalSetsCount}</span>
+            </span>
+          </div>
+          {workout.exercises.some((e) => e.sets.length > 0) && (
+            <p className="text-center text-[11px] text-neutral-600">Desliza una serie: ← borrar · copiar →</p>
+          )}
           <button
-            onClick={() => setIsPickerOpen(true)}
-            className="w-full py-4 border-2 border-dashed border-neutral-800 hover:border-amber-400/50 hover:bg-neutral-900/50 rounded-3xl text-sm font-semibold text-neutral-300 hover:text-amber-400 flex items-center justify-center gap-2 transition"
+            onClick={() => setShowDiscardConfirm(true)}
+            className="w-full h-11 text-sm font-semibold text-[#F27A73]"
           >
-            <Plus className="w-5 h-5" />
-            <span>Añadir Otro Ejercicio</span>
+            Descartar entreno
           </button>
-        )}
+        </div>
       </main>
 
-      {/* Floating Rest Timer Widget if active */}
       {restTimer && (
         <RestTimerPill
           endsAt={restTimer.endsAt}
@@ -972,69 +972,334 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         />
       )}
 
-      {/* Aviso de récord en directo */}
+      {/* Deshacer borrado */}
+      {undo && (
+        <div
+          key={undo.key}
+          className="fixed left-3 right-3 z-[55] max-w-lg mx-auto animate-sheet"
+          style={{ bottom: restTimer ? 'calc(6rem + env(safe-area-inset-bottom))' : 'calc(1rem + env(safe-area-inset-bottom))' }}
+        >
+          <div className="h-12 pl-4 pr-1.5 rounded-xl bg-neutral-100 text-neutral-950 flex items-center justify-between shadow-2xl">
+            <span className="text-sm font-medium">Serie borrada</span>
+            <button onClick={handleUndo} className="h-9 px-3 rounded-lg text-sm font-bold text-amber-800">
+              Deshacer
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Récord en directo */}
       {prToast && (
         <div
           key={prToast.id}
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] w-[92vw] max-w-sm animate-in fade-in slide-in-from-top-4 duration-300"
+          className="fixed left-1/2 -translate-x-1/2 z-[60] w-[92vw] max-w-sm animate-pop"
+          style={{ top: 'calc(4.5rem + env(safe-area-inset-top))' }}
           onClick={() => setPrToast(null)}
         >
-          <div className="flex items-center gap-3 p-3.5 bg-gradient-to-r from-amber-400 to-amber-500 text-neutral-950 rounded-2xl shadow-2xl shadow-amber-500/30">
-            <div className="w-10 h-10 shrink-0 rounded-xl bg-neutral-950/15 flex items-center justify-center">
+          <div className="flex items-center gap-3 p-3.5 bg-amber-950 border border-amber-800 rounded-2xl shadow-2xl">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-amber-400 text-neutral-950 flex items-center justify-center">
               <Trophy className="w-5 h-5" />
-            </div>
+            </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-black uppercase tracking-wider">🏆 ¡Récord personal!</p>
-              <p className="text-sm font-bold truncate">{prToast.exercise}</p>
-              <p className="text-xs font-semibold opacity-80">{prToast.text}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">Nuevo récord</p>
+              <p className="text-[15px] font-semibold text-white truncate">{prToast.exercise}</p>
+              <p className="text-[13px] text-amber-300">{prToast.text}</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* Sticky Bottom Status Summary */}
-      <footer
-        className="fixed bottom-0 left-0 right-0 bg-neutral-900/95 border-t border-neutral-800 backdrop-blur-md px-3 sm:px-4 pt-2.5 flex items-center justify-between gap-2 z-20"
-        style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
+      {/* Menú ⋯ del ejercicio */}
+      <Sheet open={!!menuEx} onClose={() => setMenuFor(null)} title={menuEx?.exercise.name}>
+        {menuEx && (
+          <div className="space-y-3">
+            <ListGroup className="bg-neutral-800/60">
+              {workout.exercises.length > 1 && (
+                <MenuRow
+                  icon={<ArrowUpDown className="w-5 h-5" />}
+                  label="Reordenar ejercicios"
+                  onClick={() => {
+                    setMenuFor(null);
+                    setReorderOpen(true);
+                  }}
+                />
+              )}
+              {menuIndex < workout.exercises.length - 1 && (
+                <MenuRow
+                  icon={linkedOrNot(menuIndex) ? <Link2Off className="w-5 h-5" /> : <Link2 className="w-5 h-5" />}
+                  label={linkedOrNot(menuIndex) ? 'Separar de la superserie' : 'Unir en superserie con el siguiente'}
+                  onClick={() => {
+                    handleToggleSuperset(menuIndex);
+                    setMenuFor(null);
+                  }}
+                />
+              )}
+              <MenuRow
+                icon={<Replace className="w-5 h-5" />}
+                label="Cambiar ejercicio"
+                onClick={() => {
+                  setSwapFor(menuEx.id);
+                  setMenuFor(null);
+                }}
+              />
+            </ListGroup>
+            <ListGroup className="bg-neutral-800/60">
+              <MenuRow
+                icon={<History className="w-5 h-5" />}
+                label="Historial"
+                onClick={() => {
+                  setExerciseHistoryTarget(menuEx.exercise);
+                  setMenuFor(null);
+                }}
+              />
+              <MenuRow
+                icon={<Play className="w-5 h-5" />}
+                label="Técnica y vídeo"
+                onClick={() => {
+                  setLiveVideoExercise(menuEx.exercise);
+                  setMenuFor(null);
+                }}
+              />
+              <MenuRow
+                icon={<Layers className="w-5 h-5" />}
+                label="Calculadora de discos"
+                onClick={() => {
+                  const target = menuEx.sets.find((s) => !s.completed) || menuEx.sets[0];
+                  setActivePlateCalcWeight(target?.weight || 60);
+                  setActivePlateTargetSet({ exId: menuEx.id, setId: target?.id || '' });
+                  setMenuFor(null);
+                }}
+              />
+              <MenuRow
+                icon={<StickyNote className="w-5 h-5" />}
+                label="Nota de hoy"
+                value={menuEx.notes ? 'Editar' : undefined}
+                onClick={() => {
+                  setNoteFor(menuEx.id);
+                  setMenuFor(null);
+                }}
+              />
+              <MenuRow
+                icon={<TimerIcon className="w-5 h-5" />}
+                label="Descanso"
+                value={fmtRest(menuEx.restSeconds)}
+                onClick={() => {
+                  setRestFor(menuEx.id);
+                  setMenuFor(null);
+                }}
+              />
+            </ListGroup>
+            <ListGroup className="bg-neutral-800/60">
+              <MenuRow
+                icon={<Trash2 className="w-5 h-5" />}
+                label="Quitar del entreno"
+                danger
+                onClick={() => {
+                  handleRemoveExercise(menuEx.id);
+                  setMenuFor(null);
+                }}
+              />
+            </ListGroup>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Opciones de serie */}
+      <Sheet
+        open={!!sheetSet}
+        onClose={() => setSetSheet(null)}
+        title={sheetSet ? `Serie ${sheetSetIdx + 1}` : ''}
+        subtitle={sheetEx?.exercise.name}
       >
-        <div className="flex items-center gap-3 text-xs font-mono min-w-0">
-          <div>
-            <span className="text-neutral-500 block text-[10px] uppercase font-sans">Volumen</span>
-            <span className="font-bold text-white tabular-nums text-sm">
-              {totalVolumeKg.toLocaleString()} <span className="text-neutral-400 text-xs">kg</span>
-            </span>
+        {sheetEx && sheetSet && (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <p className="section-label">Tipo de serie</p>
+              <div className="grid grid-cols-2 gap-2">
+                {SET_TYPES.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      handleUpdateSet(sheetEx.id, sheetSet.id, 'type', t.id);
+                      haptics.tap();
+                    }}
+                    aria-pressed={sheetSet.type === t.id}
+                    className={`h-12 rounded-xl px-3 flex items-center gap-2.5 text-sm text-left border ${
+                      sheetSet.type === t.id ? 'border-amber-400 bg-neutral-800 text-white font-semibold' : 'border-neutral-800 text-neutral-300'
+                    }`}
+                  >
+                    <span className={`w-7 h-7 rounded-lg font-mono text-xs font-bold flex items-center justify-center ${t.cls}`}>
+                      {t.short || 'N'}
+                    </span>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <p className="section-label">RIR · reps en reserva</p>
+                <span className="text-xs text-neutral-500">0 = al fallo</span>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {[undefined, 0, 1, 2, 3, 4, 5].map((v) => {
+                  const cur = rirOf(sheetSet);
+                  const on = v === undefined ? cur === undefined : cur === v || (v === 5 && (cur ?? 0) >= 5);
+                  return (
+                    <button
+                      key={String(v)}
+                      onClick={() => {
+                        handleUpdateSet(sheetEx.id, sheetSet.id, 'rir', v);
+                        haptics.tap();
+                      }}
+                      aria-pressed={on}
+                      className={`h-11 rounded-[10px] font-mono text-[15px] font-semibold ${
+                        on ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-800 text-neutral-300'
+                      }`}
+                    >
+                      {v === undefined ? '–' : v === 5 ? '5+' : v}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs leading-[18px] text-neutral-500">
+                Cuántas repeticiones más podías hacer. Es opcional; si lo apuntas, la sugerencia de peso lo tiene en cuenta.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  duplicateSet(sheetEx.id, sheetSet.id);
+                  setSetSheet(null);
+                }}
+                className="h-12 rounded-xl bg-neutral-800 text-white text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <Copy className="w-4 h-4" />
+                Copiar serie
+              </button>
+              <button
+                onClick={() => {
+                  removeSetWithUndo(sheetEx.id, sheetSet.id);
+                  setSetSheet(null);
+                }}
+                className="h-12 rounded-xl bg-[#3A1416] text-[#F27A73] text-sm font-semibold flex items-center justify-center gap-2"
+              >
+                <Trash2 className="w-4 h-4" />
+                Borrar serie
+              </button>
+            </div>
           </div>
-          <div className="h-6 w-px bg-neutral-800" />
-          <div>
-            <span className="text-neutral-500 block text-[10px] uppercase font-sans">Series</span>
-            <span className="font-bold text-white tabular-nums text-sm">
-              {completedSetsCount} / {workout.exercises.reduce((s, e) => s + e.sets.length, 0)}
-            </span>
-          </div>
+        )}
+      </Sheet>
+
+      {/* Reordenar ejercicios */}
+      <Sheet
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+        title="Reordenar ejercicios"
+        subtitle="Mantén pulsado y arrastra"
+      >
+        <div className="space-y-1.5">
+          {workout.exercises.map((e, i) => {
+            const b = exDrag.bind(i);
+            return (
+              <div
+                key={e.id}
+                ref={b.ref}
+                onPointerDown={b.onPointerDown}
+                onContextMenu={b.onContextMenu}
+                style={b.style}
+                className="h-14 px-3 rounded-xl bg-neutral-800 flex items-center gap-3"
+              >
+                <GripVertical className="w-5 h-5 text-neutral-500 shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-medium text-white truncate">{e.exercise.name}</span>
+                  <span className="block text-xs text-neutral-500">
+                    {e.sets.length} series{e.supersetId && ssLabels[e.supersetId] ? ` · Superserie ${ssLabels[e.supersetId]}` : ''}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
         </div>
-
-        <button
-          onClick={handleFinishWorkout}
-          disabled={completedSetsCount === 0}
-          className={`shrink-0 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition shadow-lg ${
-            completedSetsCount > 0
-              ? 'bg-amber-400 hover:bg-amber-300 text-neutral-950 active:scale-95 shadow-amber-400/20'
-              : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-          }`}
-        >
-          <Check className="w-4 h-4 stroke-[3]" />
-          <span>Finalizar</span>
+        <button onClick={() => setReorderOpen(false)} className="w-full h-12 rounded-[14px] bg-amber-400 text-neutral-950 font-bold">
+          Listo
         </button>
-      </footer>
+      </Sheet>
 
-      {/* Exercise Picker Modal */}
+      {/* Nota de hoy */}
+      <Sheet open={!!noteEx} onClose={() => setNoteFor(null)} title="Nota de hoy" subtitle={noteEx?.exercise.name}>
+        {noteEx && (
+          <div className="space-y-3">
+            <textarea
+              autoFocus
+              rows={3}
+              value={noteEx.notes || ''}
+              onChange={(e) => updateExercise(noteEx.id, { notes: e.target.value.slice(0, 200) })}
+              placeholder="Ej. banco en el agujero 4, agarre más cerrado…"
+              className="w-full bg-neutral-950 border border-neutral-700 focus:border-amber-400 rounded-xl p-3 text-[15px] text-white placeholder-neutral-500 outline-none resize-none"
+            />
+            <button onClick={() => setNoteFor(null)} className="w-full h-12 rounded-[14px] bg-amber-400 text-neutral-950 font-bold">
+              Guardar
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Descanso */}
+      <Sheet open={!!restEx} onClose={() => setRestFor(null)} title="Descanso" subtitle={restEx?.exercise.name}>
+        {restEx && (
+          <div className="grid grid-cols-4 gap-2">
+            {[30, 45, 60, 90, 120, 150, 180, 240].map((v) => (
+              <button
+                key={v}
+                onClick={() => {
+                  updateExercise(restEx.id, { restSeconds: v });
+                  setRestFor(null);
+                }}
+                className={`h-12 rounded-xl font-mono text-[15px] font-semibold ${
+                  (restEx.restSeconds ?? 90) === v ? 'bg-amber-400 text-neutral-950' : 'bg-neutral-800 text-neutral-200'
+                }`}
+              >
+                {fmtRest(v)}
+              </button>
+            ))}
+          </div>
+        )}
+      </Sheet>
+
+      {/* Descartar */}
+      <Sheet
+        open={showDiscardConfirm}
+        onClose={() => setShowDiscardConfirm(false)}
+        title="¿Descartar este entreno?"
+        subtitle="Se perderán las series de esta sesión. No se puede deshacer."
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => setShowDiscardConfirm(false)} className="h-12 rounded-xl bg-neutral-800 text-white text-sm font-semibold">
+            Seguir entrenando
+          </button>
+          <button onClick={handleDiscard} className="h-12 rounded-xl bg-[#E5484D] text-white text-sm font-bold">
+            Descartar
+          </button>
+        </div>
+      </Sheet>
+
+      {/* Elegir ejercicio (añadir o cambiar) */}
       <ExercisePickerModal
-        isOpen={isPickerOpen}
-        onClose={() => setIsPickerOpen(false)}
-        onSelectExercise={handleAddExercise}
+        isOpen={isPickerOpen || !!swapFor}
+        onClose={() => {
+          setIsPickerOpen(false);
+          setSwapFor(null);
+        }}
+        onSelectExercise={(ex) => {
+          if (swapFor) {
+            handleSwapExercise(swapFor, ex);
+            setSwapFor(null);
+          } else handleAddExercise(ex);
+        }}
       />
 
-      {/* Plate Calculator Modal */}
       {activePlateCalcWeight !== null && (
         <PlateCalculatorModal
           isOpen={true}
@@ -1044,45 +1309,11 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             setActivePlateTargetSet(null);
           }}
           onSelectWeight={(weight) => {
-            if (activePlateTargetSet) {
-              handleUpdateSet(
-                activePlateTargetSet.exId,
-                activePlateTargetSet.setId,
-                'weight',
-                weight
-              );
-            }
+            if (activePlateTargetSet) handleUpdateSet(activePlateTargetSet.exId, activePlateTargetSet.setId, 'weight', weight);
           }}
         />
       )}
 
-      {/* Discard Confirmation Dialog */}
-      {showDiscardConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-3xl p-5 space-y-4 text-center">
-            <h3 className="text-base font-bold text-white">¿Descartar este entrenamiento?</h3>
-            <p className="text-xs text-neutral-400">
-              Perderás las series y pesos anotados en esta sesión. Esta acción no se puede deshacer.
-            </p>
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <button
-                onClick={() => setShowDiscardConfirm(false)}
-                className="py-2.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-medium rounded-xl transition"
-              >
-                Continuar entrenando
-              </button>
-              <button
-                onClick={handleDiscard}
-                className="py-2.5 bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold rounded-xl transition"
-              >
-                Sí, descartar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Celebration Completion Modal */}
       {completedWorkoutData && (
         <WorkoutCompleteModal
           workout={completedWorkoutData}
@@ -1095,90 +1326,54 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         />
       )}
 
-      {/* Live Technique Video Tutorial Modal */}
       {liveVideoExercise && (
-        <ExerciseVideoModal
-          exercise={liveVideoExercise}
-          isOpen={!!liveVideoExercise}
-          onClose={() => setLiveVideoExercise(null)}
-        />
+        <ExerciseVideoModal exercise={liveVideoExercise} isOpen={!!liveVideoExercise} onClose={() => setLiveVideoExercise(null)} />
       )}
 
-      {/* Exercise History Popup */}
-      {exerciseHistoryTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-400/10 text-amber-400 flex items-center justify-center">
-                  <History className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">{exerciseHistoryTarget.name}</h3>
-                  <p className="text-[11px] text-neutral-400">Historial de sesiones y pesos levantados</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setExerciseHistoryTarget(null)}
-                className="w-8 h-8 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-white flex items-center justify-center transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {(() => {
-              const target = workout.exercises.find((e) => e.exerciseId === exerciseHistoryTarget.id);
-              const hist = storage.getExerciseHistory(
-                exerciseHistoryTarget.id,
-                6,
-                target ? cableFilterFor(target.exercise, target.cableId) : undefined
-              );
-              if (hist.length === 0) {
-                return (
-                  <div className="py-8 text-center text-xs text-neutral-500">
-                    No hay entrenamientos previos registrados para este ejercicio todavía.
-                  </div>
-                );
-              }
-
-              return (
-                <div className="space-y-3">
-                  {hist.map((session, sI) => (
-                    <div key={sI} className="p-3 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
-                      <div className="flex items-center justify-between text-xs font-semibold">
-                        <span className="text-white">
-                          {session.workoutTitle}
-                          {session.cableName && <span className="text-sky-400 font-normal"> · {session.cableName}</span>}
-                        </span>
-                        <span className="text-[11px] font-mono text-neutral-400">
-                          {new Date(session.date).toLocaleDateString('es-ES', {
-                            weekday: 'short',
-                            day: 'numeric',
-                            month: 'short',
-                          })}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                        {session.sets.map((set, setIdx) => (
-                          <div
-                            key={setIdx}
-                            className="p-1.5 bg-neutral-900 border border-neutral-800 rounded-lg flex items-center justify-between text-[11px] font-mono"
-                          >
-                            <span className="text-neutral-500">S{setIdx + 1}</span>
-                            <span className="font-bold text-amber-400">
-                              {set.weight}kg <span className="text-neutral-400 font-normal">×{set.reps}</span>
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+      {/* Historial del ejercicio */}
+      <Sheet
+        open={!!exerciseHistoryTarget}
+        onClose={() => setExerciseHistoryTarget(null)}
+        title="Historial"
+        subtitle={exerciseHistoryTarget?.name}
+      >
+        {exerciseHistoryTarget &&
+          (() => {
+            const target = workout.exercises.find((e) => e.exerciseId === exerciseHistoryTarget.id);
+            const hist = storage.getExerciseHistory(
+              exerciseHistoryTarget.id,
+              6,
+              target ? cableFilterFor(target.exercise, target.cableId) : undefined
+            );
+            if (hist.length === 0) {
+              return <p className="py-8 text-center text-sm text-neutral-500">Todavía no has hecho este ejercicio.</p>;
+            }
+            return (
+              <ListGroup className="bg-neutral-800/60">
+                {hist.map((session, sI) => (
+                  <div key={sI} className="px-4 py-3 space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-semibold text-white truncate">
+                        {session.workoutTitle}
+                        {session.cableName && <span className="text-[#8FB4FF] font-normal"> · {session.cableName}</span>}
+                      </span>
+                      <span className="shrink-0 text-xs text-neutral-500">
+                        {new Date(session.date).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
+                    <p className="font-mono text-[15px] text-neutral-300">
+                      {session.sets.map((s) => `${s.weight}×${s.reps}`).join('   ')}
+                    </p>
+                  </div>
+                ))}
+              </ListGroup>
+            );
+          })()}
+      </Sheet>
     </div>
   );
+
+  function linkedOrNot(i: number) {
+    return isLinkedWithNext(workout!.exercises, i);
+  }
 };

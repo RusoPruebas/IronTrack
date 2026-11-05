@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Swords, UserMinus, Loader2, CopyPlus, Check } from 'lucide-react';
+import { ChevronLeft, Swords, UserMinus, Loader2, CopyPlus, Check, MoreHorizontal } from 'lucide-react';
+import { ListGroup, MenuRow, Segmented, Sheet, SkeletonRows } from '../ui/Sheet';
 import { storage } from '../../utils/storage';
 import { SharedRoutine } from '../../utils/friendsApi';
 import { buildPublicStats, FriendProfile, friendsApi, FriendsError, PublicUser, timeAgo } from '../../utils/friendsApi';
 import { ExerciseRank, rankValueText } from '../../utils/exerciseRanks';
-import { TIER_CONFIG } from '../../utils/ranks';
-import { Avatar, ErrorBox, FeedCard, OverallChip } from './shared';
+import { Avatar, ErrorBox, FeedCard, OverallChip, TIER_TEXT, tierShort } from './shared';
 import { KindChip } from '../Ranks/AllExerciseRanks';
 
 interface Props {
@@ -37,20 +37,16 @@ export function compareRanks(mine: ExerciseRank, theirs: ExerciseRank): Outcome 
   return a > b ? 1 : -1;
 }
 
-const Cell: React.FC<{ r?: ExerciseRank; win: boolean; align: 'left' | 'right' }> = ({ r, win, align }) => {
-  if (!r) return <div className={`text-[11px] text-neutral-600 ${align === 'right' ? 'text-right' : ''}`}>—</div>;
-  const cfg = r.tier ? TIER_CONFIG[r.tier] : null;
-  return (
-    <div className={`min-w-0 ${align === 'right' ? 'text-right' : ''}`}>
-      {cfg && (
-        <p className={`text-[11px] font-bold ${cfg.textColor}`}>
-          {cfg.badge} {cfg.name.split(' ')[0]}
-        </p>
-      )}
-      <p className={`text-[11px] font-mono ${win ? 'text-amber-300 font-bold' : 'text-neutral-400'}`}>{rankValueText(r)}</p>
-    </div>
-  );
-};
+/** Valores comparables de los dos (misma unidad) para dibujar las barras */
+function pairValues(a?: ExerciseRank, b?: ExerciseRank): [number, number] {
+  const r = a || b;
+  if (!r) return [0, 0];
+  const v = (x: ExerciseRank | undefined, k: 'score' | 'e1rm' | 'reps' | 'multiplier') => (x ? Number(x[k]) || 0 : 0);
+  if (typeof a?.score === 'number' && typeof b?.score === 'number') return [v(a, 'score'), v(b, 'score')];
+  if (r.kind === 'kg') return [v(a, 'e1rm'), v(b, 'e1rm')];
+  if (r.kind === 'maxreps' || r.kind === 'reps') return [v(a, 'reps'), v(b, 'reps')];
+  return [v(a, 'multiplier'), v(b, 'multiplier')];
+}
 
 export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallenge, onRemoved, onRoutineCopied }) => {
   const [copied, setCopied] = useState<Record<string, string>>({});
@@ -86,6 +82,8 @@ export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallen
   const [onlyCommon, setOnlyCommon] = useState(true);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'vs' | 'routines' | 'workouts'>('vs');
+  const [menu, setMenu] = useState(false);
 
   const mine = useMemo(() => buildPublicStats(), []);
 
@@ -134,178 +132,222 @@ export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallen
   const myOverall = mine.summary.overall;
   const theirOverall = (profile || friend).summary?.overall;
 
+  const fmt = (n?: number) => (typeof n === 'number' ? n.toFixed(1).replace('.', ',') : '—');
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div className="fixed inset-0 z-50 bg-neutral-950 overflow-y-auto animate-screen">
       <div
-        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-neutral-950 border border-neutral-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-4"
-        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+        className="max-w-lg mx-auto px-4 space-y-5"
+        style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top))', paddingBottom: 'calc(2rem + env(safe-area-inset-bottom))' }}
       >
-        <div className="flex items-start gap-3">
-          <Avatar user={friend} size="lg" />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-black text-white truncate">{friend.display_name}</h2>
-            <p className="text-xs text-neutral-500">
+        <div className="flex items-center justify-between h-12">
+          <button onClick={onClose} className="h-11 -ml-1 flex items-center gap-0.5 text-neutral-400 text-[15px]">
+            <ChevronLeft className="w-5 h-5" />
+            Amigos
+          </button>
+          <button
+            onClick={() => setMenu(true)}
+            aria-label="Más opciones"
+            className="w-10 h-10 rounded-xl text-neutral-400 flex items-center justify-center active:bg-neutral-900"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Cabecera */}
+        <div className="flex flex-col items-center text-center gap-2.5">
+          <Avatar user={friend} size="xl" />
+          <div>
+            <h1 className="text-[22px] font-bold text-white">{friend.display_name}</h1>
+            <p className="text-[13px] text-neutral-500">
               @{friend.username}
               {friend.summary?.lastWorkoutAt ? ` · entrenó ${timeAgo(friend.summary.lastWorkoutAt)}` : ''}
             </p>
-            <OverallChip user={profile || friend} />
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl bg-neutral-900 text-neutral-400" aria-label="Cerrar">
-            <X className="w-5 h-5" />
+          <button
+            onClick={() => onChallenge(friend)}
+            className="h-11 px-6 rounded-xl bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center gap-2"
+          >
+            <Swords className="w-4 h-4" />
+            Retar a un duelo
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => onChallenge(friend)}
-            className="py-3 rounded-2xl bg-amber-400 text-neutral-950 text-sm font-black flex items-center justify-center gap-2"
-          >
-            <Swords className="w-4 h-4" /> Retar a duelo
-          </button>
-          {confirmRemove ? (
-            <button
-              onClick={remove}
-              disabled={busy}
-              className="py-3 rounded-2xl bg-rose-500 text-white text-xs font-bold flex items-center justify-center gap-2"
-            >
-              {busy && <Loader2 className="w-4 h-4 animate-spin" />}¿Seguro? Eliminar
-            </button>
-          ) : (
-            <button
-              onClick={() => setConfirmRemove(true)}
-              className="py-3 rounded-2xl bg-neutral-900 border border-neutral-800 text-neutral-400 text-xs font-bold flex items-center justify-center gap-2"
-            >
-              <UserMinus className="w-4 h-4" /> Eliminar amigo
-            </button>
-          )}
+        {/* Marcador */}
+        <div className="bg-neutral-900 rounded-2xl p-4 space-y-3">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+            <div className="text-left">
+              <p className="text-xs text-neutral-500">Tú</p>
+              <p className="font-mono text-[30px] leading-9 font-bold text-white">{fmt(myOverall?.score)}</p>
+              <p className="text-xs font-semibold" style={{ color: myOverall ? TIER_TEXT[myOverall.tier] : undefined }}>
+                {myOverall ? tierShort(myOverall.tier) : 'Sin rango'}
+              </p>
+            </div>
+            <p className="section-label">Rango</p>
+            <div className="text-right">
+              <p className="text-xs text-neutral-500 truncate">{friend.display_name}</p>
+              <p className="font-mono text-[30px] leading-9 font-bold text-white">{fmt(theirOverall?.score)}</p>
+              <p className="text-xs font-semibold" style={{ color: theirOverall ? TIER_TEXT[theirOverall.tier] : undefined }}>
+                {theirOverall ? tierShort(theirOverall.tier) : <OverallChip user={profile || friend} />}
+              </p>
+            </div>
+          </div>
+          {profile &&
+            (common.length > 0 ? (
+              <div className="space-y-1.5">
+                <div className="flex h-2 rounded-full overflow-hidden bg-neutral-800">
+                  <span className="bg-amber-400" style={{ width: `${(wins / common.length) * 100}%` }} />
+                  <span className="bg-neutral-600" style={{ width: `${(ties / common.length) * 100}%` }} />
+                  <span className="bg-[#8FB4FF]" style={{ width: `${(losses / common.length) * 100}%` }} />
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-amber-400 font-semibold">Ganas {wins}</span>
+                  {ties > 0 && <span className="text-neutral-500">Empate {ties}</span>}
+                  <span className="text-[#8FB4FF] font-semibold">Gana {losses}</span>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[13px] text-center text-neutral-500">Aún no tenéis ejercicios en común.</p>
+            ))}
         </div>
 
         <ErrorBox msg={error} />
-
-        {!profile && !error && (
-          <div className="py-10 flex justify-center">
-            <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-          </div>
-        )}
+        {!profile && !error && <SkeletonRows rows={4} />}
 
         {profile && (
           <>
-            {/* Marcador */}
-            <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-              <div className="grid grid-cols-3 items-center text-center">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-neutral-500 font-bold">Tú</p>
-                  <p className="text-2xl font-black text-white">{myOverall ? myOverall.score.toFixed(1).replace('.', ',') : '—'}</p>
-                  <p className="text-[11px] text-neutral-400">{myOverall ? `${myOverall.badge} ${myOverall.tierName.split(' ')[0]}` : 'Sin rango'}</p>
-                </div>
-                <p className="text-xs font-bold text-neutral-500">Rango general</p>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-neutral-500 font-bold truncate">{friend.display_name}</p>
-                  <p className="text-2xl font-black text-white">
-                    {theirOverall ? theirOverall.score.toFixed(1).replace('.', ',') : '—'}
-                  </p>
-                  <p className="text-[11px] text-neutral-400">
-                    {theirOverall ? `${theirOverall.badge} ${theirOverall.tierName.split(' ')[0]}` : 'Sin rango'}
-                  </p>
-                </div>
-              </div>
-              {common.length > 0 ? (
-                <p className="text-xs text-center text-neutral-300">
-                  En los <b>{common.length}</b> ejercicios que hacéis los dos: ganas en{' '}
-                  <b className="text-amber-300">{wins}</b>, pierdes en <b className="text-rose-300">{losses}</b>
-                  {ties > 0 ? `, empate en ${ties}` : ''}.
-                </p>
-              ) : (
-                <p className="text-xs text-center text-neutral-500">Aún no tenéis ejercicios en común para comparar.</p>
-              )}
-            </div>
+            <Segmented
+              label="Perfil"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { id: 'vs', label: 'Cara a cara' },
+                { id: 'routines', label: `Rutinas${profile.routines?.length ? ` · ${profile.routines.length}` : ''}` },
+                { id: 'workouts', label: 'Entrenos' },
+              ]}
+            />
 
-            {/* Comparación por ejercicio */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white">Cara a cara</h3>
-                <button
-                  onClick={() => setOnlyCommon((v) => !v)}
-                  className="text-[11px] font-bold text-amber-400"
-                >
-                  {onlyCommon ? `Ver todos (${rows.length})` : 'Solo en común'}
-                </button>
-              </div>
-              {shown.length === 0 ? (
-                <p className="text-xs text-neutral-500">Nada que mostrar todavía.</p>
+            {tab === 'vs' && (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-neutral-500">Tú ← → {friend.display_name}</span>
+                  <button onClick={() => setOnlyCommon((v) => !v)} className="text-[13px] font-semibold text-amber-400">
+                    {onlyCommon ? `Ver todos (${rows.length})` : 'Solo en común'}
+                  </button>
+                </div>
+                {shown.length === 0 ? (
+                  <p className="text-[13px] text-neutral-500 text-center py-6">Nada que comparar todavía.</p>
+                ) : (
+                  <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                    {shown.map((r) => {
+                      const [va, vb] = pairValues(r.a, r.b);
+                      const max = Math.max(va, vb, 0.0001);
+                      return (
+                        <div key={r.id} className="px-4 py-3 space-y-2">
+                          <div className="flex items-center justify-center gap-1.5 min-w-0">
+                            <p className="text-[13px] font-medium text-neutral-200 truncate">{r.name}</p>
+                            <KindChip kind={r.kind} />
+                          </div>
+                          <div className="grid grid-cols-[1fr_1fr] gap-1.5 items-center">
+                            <div className="flex items-center gap-2 justify-end">
+                              <span className={`font-mono text-[13px] ${r.outcome === 1 ? 'text-amber-300 font-semibold' : 'text-neutral-400'}`}>
+                                {r.a ? rankValueText(r.a) : '—'}
+                              </span>
+                              <span className="w-[45%] h-2 rounded-full bg-neutral-800 flex justify-end overflow-hidden">
+                                <span
+                                  className={r.outcome === 1 ? 'bg-amber-400' : 'bg-neutral-500'}
+                                  style={{ width: `${(va / max) * 100}%` }}
+                                />
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="w-[45%] h-2 rounded-full bg-neutral-800 overflow-hidden flex">
+                                <span
+                                  className={r.outcome === -1 ? 'bg-[#8FB4FF]' : 'bg-neutral-500'}
+                                  style={{ width: `${(vb / max) * 100}%` }}
+                                />
+                              </span>
+                              <span className={`font-mono text-[13px] ${r.outcome === -1 ? 'text-[#8FB4FF] font-semibold' : 'text-neutral-400'}`}>
+                                {r.b ? rankValueText(r.b) : '—'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="text-xs leading-[18px] text-neutral-500">
+                  Con rango se compara el nivel según el peso corporal de cada uno; en máquinas, el 1RM estimado en kg.
+                </p>
+              </section>
+            )}
+
+            {tab === 'routines' &&
+              ((profile.routines?.length || 0) === 0 ? (
+                <p className="text-[13px] text-neutral-500 text-center py-6">No tiene rutinas compartidas.</p>
               ) : (
-                <div className="bg-neutral-900 border border-neutral-800 rounded-2xl divide-y divide-neutral-800/80">
-                  {shown.map((r) => (
-                    <div key={r.id} className="p-3 space-y-1.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <p className="text-xs font-semibold text-white truncate">{r.name}</p>
-                        <KindChip kind={r.kind} />
+                <div className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                  {profile.routines!.map((r) => (
+                    <div key={r.id} className="px-4 py-3.5 space-y-2">
+                      <div className="flex items-center gap-3">
+                        <span className="w-1 h-9 rounded-full shrink-0" style={{ backgroundColor: r.color || '#F5A524' }} />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15px] font-semibold text-white truncate">{r.title}</p>
+                          <p className="text-[13px] text-neutral-500">{r.exercises.length} ejercicios</p>
+                        </div>
+                        <button
+                          onClick={() => copyRoutine(r)}
+                          disabled={!!copied[r.id]}
+                          className={`shrink-0 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold flex items-center gap-1.5 ${
+                            copied[r.id] ? 'bg-[#0F2A20] text-[#7BD8B1]' : 'bg-neutral-800 text-white'
+                          }`}
+                        >
+                          {copied[r.id] ? <Check className="w-4 h-4" /> : <CopyPlus className="w-4 h-4" />}
+                          {copied[r.id] ? 'Copiada' : 'Copiar'}
+                        </button>
                       </div>
-                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                        <Cell r={r.a} win={r.outcome === 1} align="left" />
-                        <span className="text-[10px] font-black text-neutral-600">
-                          {r.outcome === 1 ? '◀' : r.outcome === -1 ? '▶' : r.outcome === 0 ? '=' : ''}
-                        </span>
-                        <Cell r={r.b} win={r.outcome === -1} align="right" />
-                      </div>
+                      <p className="text-[13px] text-neutral-400 leading-5 pl-4">
+                        {r.exercises.map((e) => `${e.targetSets}× ${exName(e.exerciseId) || 'Ejercicio personalizado'}`).join(' · ')}
+                      </p>
+                      {copied[r.id] && <p className="text-xs text-[#7BD8B1] pl-4">{copied[r.id]}. Pon tus pesos al empezar.</p>}
                     </div>
                   ))}
                 </div>
-              )}
-              <p className="text-[10px] text-neutral-500">
-                Izquierda tú, derecha {friend.display_name}. Con rango se compara el nivel según el peso corporal de cada
-                uno; en máquinas, los kg (1RM estimado).
-              </p>
-            </div>
+              ))}
 
-            {/* Sus rutinas */}
-            {(profile.routines?.length || 0) > 0 && (
-              <div className="space-y-2">
-                <h3 className="text-sm font-bold text-white">Sus rutinas</h3>
-                {profile.routines!.map((r) => (
-                  <div key={r.id} className="p-3 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-white flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color || '#f59e0b' }} />
-                          <span className="truncate">{r.title}</span>
-                        </p>
-                        <p className="text-[11px] text-neutral-500">{r.exercises.length} ejercicios</p>
-                      </div>
-                      <button
-                        onClick={() => copyRoutine(r)}
-                        disabled={!!copied[r.id]}
-                        className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
-                          copied[r.id] ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-400 text-neutral-950'
-                        }`}
-                      >
-                        {copied[r.id] ? <Check className="w-4 h-4" /> : <CopyPlus className="w-4 h-4" />}
-                        {copied[r.id] ? 'Copiada' : 'Copiar'}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-neutral-400 leading-relaxed">
-                      {r.exercises
-                        .map((e) => `${e.targetSets}× ${exName(e.exerciseId) || 'Ejercicio personalizado'}`)
-                        .join(' · ')}
-                    </p>
-                    {copied[r.id] && <p className="text-[11px] text-emerald-300">{copied[r.id]}. Pon tus pesos al empezar.</p>}
-                  </div>
-                ))}
+            {tab === 'workouts' && (
+              <div className="space-y-3">
+                {profile.workouts.length === 0 ? (
+                  <p className="text-[13px] text-neutral-500 text-center py-6">Todavía no ha compartido entrenos.</p>
+                ) : (
+                  profile.workouts.slice(0, 8).map((w) => <FeedCard key={w.workout_id} w={w} showUser={false} ownerId={friend.id} />)
+                )}
               </div>
             )}
-
-            {/* Últimos entrenos */}
-            <div className="space-y-2">
-              <h3 className="text-sm font-bold text-white">Últimos entrenos</h3>
-              {profile.workouts.length === 0 ? (
-                <p className="text-xs text-neutral-500">Todavía no ha compartido entrenos.</p>
-              ) : (
-                profile.workouts.slice(0, 8).map((w) => <FeedCard key={w.workout_id} w={w} showUser={false} ownerId={friend.id} />)
-              )}
-            </div>
           </>
         )}
       </div>
+
+      <Sheet open={menu} onClose={() => { setMenu(false); setConfirmRemove(false); }} title={friend.display_name}>
+        {confirmRemove ? (
+          <div className="space-y-3">
+            <p className="text-sm text-neutral-400">Dejaréis de ver vuestros entrenos. Podéis volver a agregaros cuando queráis.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => setConfirmRemove(false)} className="h-12 rounded-xl bg-neutral-800 text-white text-sm font-semibold">
+                Cancelar
+              </button>
+              <button onClick={remove} disabled={busy} className="h-12 rounded-xl bg-[#E5484D] text-white text-sm font-bold flex items-center justify-center gap-1.5">
+                {busy && <Loader2 className="w-4 h-4 animate-spin" />}Eliminar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <ListGroup className="bg-neutral-800/60">
+            <MenuRow icon={<UserMinus className="w-5 h-5" />} label="Eliminar de amigos" danger onClick={() => setConfirmRemove(true)} />
+          </ListGroup>
+        )}
+      </Sheet>
     </div>
   );
 };

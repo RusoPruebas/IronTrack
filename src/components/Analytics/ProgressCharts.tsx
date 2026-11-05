@@ -29,7 +29,7 @@ const Card: React.FC<{ icon: React.ReactNode; title: string; subtitle?: string; 
   subtitle,
   children,
 }) => (
-  <section className="p-4 sm:p-5 bg-neutral-900 border border-neutral-800 rounded-3xl space-y-3">
+  <section className="p-4 sm:p-5 bg-neutral-900 rounded-2xl space-y-3">
     <div>
       <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
         {icon}
@@ -228,17 +228,17 @@ export const ProgressCharts: React.FC<{ history: CompletedWorkout[] }> = ({ hist
         <div className="grid grid-cols-3 gap-2">
           <div className="p-2.5 bg-neutral-950 border border-neutral-800 rounded-2xl">
             <p className="text-[10px] text-neutral-500 uppercase font-semibold">Racha</p>
-            <p className="text-lg font-black text-white tabular-nums leading-tight">
+            <p className="text-lg font-bold text-white tabular-nums leading-tight">
               {streak} <span className="text-[11px] font-medium text-neutral-400">sem</span>
             </p>
           </div>
           <div className="p-2.5 bg-neutral-950 border border-neutral-800 rounded-2xl">
             <p className="text-[10px] text-neutral-500 uppercase font-semibold">Entrenos/sem</p>
-            <p className="text-lg font-black text-white tabular-nums leading-tight">{fmtNum(avgSessions, 1)}</p>
+            <p className="text-lg font-bold text-white tabular-nums leading-tight">{fmtNum(avgSessions, 1)}</p>
           </div>
           <div className="p-2.5 bg-neutral-950 border border-neutral-800 rounded-2xl">
             <p className="text-[10px] text-neutral-500 uppercase font-semibold">Sesiones</p>
-            <p className="text-lg font-black text-white tabular-nums leading-tight">{rangeHistory.length}</p>
+            <p className="text-lg font-bold text-white tabular-nums leading-tight">{rangeHistory.length}</p>
           </div>
         </div>
         <ConsistencyCalendar history={history} />
@@ -289,7 +289,7 @@ export const ProgressCharts: React.FC<{ history: CompletedWorkout[] }> = ({ hist
                 <div className="flex items-end justify-between gap-3">
                   <div>
                     <p className="text-[11px] text-neutral-400">{metricLabel[metric]} · última sesión</p>
-                    <p className="text-3xl font-black text-white tabular-nums leading-none mt-1">
+                    <p className="text-3xl font-bold text-white tabular-nums leading-none mt-1">
                       {fmtNum(last, 1)} <span className="text-sm font-semibold text-neutral-400">kg</span>
                     </p>
                   </div>
@@ -363,7 +363,7 @@ export const ProgressCharts: React.FC<{ history: CompletedWorkout[] }> = ({ hist
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-[11px] text-neutral-400">Media semanal</p>
-            <p className="text-2xl font-black text-white tabular-nums leading-none mt-1">
+            <p className="text-2xl font-bold text-white tabular-nums leading-none mt-1">
               {fmtNum(avgVolume)} <span className="text-sm font-semibold text-neutral-400">kg</span>
             </p>
           </div>
@@ -459,7 +459,7 @@ export const ProgressCharts: React.FC<{ history: CompletedWorkout[] }> = ({ hist
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-sm font-black text-white tabular-nums flex items-center gap-1 justify-end">
+                  <p className="text-sm font-bold text-white tabular-nums flex items-center gap-1 justify-end">
                     <Flame className="w-3.5 h-3.5 text-amber-400" />
                     {fmtNum(p.value, 1)} kg
                   </p>

@@ -67,7 +67,7 @@ export const CablePicker: React.FC<CablePickerProps> = ({ value, onChange, class
           onClick={() => setOpen(false)}
         >
           <div
-            className="w-full sm:max-w-sm bg-neutral-900 border border-neutral-800 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-full sm:max-w-sm bg-neutral-900 border border-neutral-800 rounded-t-3xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
             style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
             onClick={(e) => e.stopPropagation()}
           >

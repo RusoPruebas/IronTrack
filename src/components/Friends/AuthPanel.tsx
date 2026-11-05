@@ -1,34 +1,35 @@
 import React, { useMemo, useState } from 'react';
-import { Users, Cloud, Trophy, Swords, Loader2, CloudDownload } from 'lucide-react';
+import { Loader2, CloudDownload, Cloud } from 'lucide-react';
 import { friendsApi, FriendsError, Me, timeAgo } from '../../utils/friendsApi';
 import { storage } from '../../utils/storage';
 import { Gender } from '../../types/gym';
-import { AvatarPicker, ErrorBox } from './shared';
+import { ErrorBox, PhotoPicker } from './shared';
+import { Segmented } from '../ui/Sheet';
+import { haptics } from '../../utils/haptics';
 
 interface Props {
   /** restored = se ha cargado la copia de la nube en este móvil */
   onLoggedIn: (me: Me, info: { isNew: boolean; restored: boolean }) => void;
   onOpenLiveDuel?: () => void;
-  /** Pantalla de bienvenida (al abrir la app sin sesión) */
   welcome?: boolean;
   onSkip?: () => void;
 }
 
 const inputCls =
-  'w-full bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl px-3.5 py-3 text-sm text-white placeholder-neutral-600 outline-none';
+  'w-full h-[50px] bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3.5 text-base text-white placeholder-neutral-500 outline-none';
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 const SAMPLE_NAMES = ['Álex', 'Lucía', 'Marcos', 'Sara', 'Javi', 'Paula', 'Dani', 'Nerea', 'Hugo', 'Irene'];
 const SAMPLE_WORDS = ['bestia', 'titan', 'hierro', 'lobo', 'toro', 'rayo', 'acero', 'oso', 'tanque', 'fiera'];
 
-export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome, onSkip }) => {
+export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel }) => {
   const profile = storage.getUserProfile();
   const hasLocalData = storage.getWorkoutHistory().length > 0;
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [avatar, setAvatar] = useState('💪');
+  const [photo, setPhoto] = useState('');
   const [bodyWeight, setBodyWeight] = useState(profile.bodyWeight ? String(profile.bodyWeight) : '');
   const [gender, setGender] = useState<Gender>(profile.gender || 'male');
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,8 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
     setBusy(true);
     try {
       if (mode === 'register') {
-        const me = await friendsApi.register(username, displayName || username, password, avatar);
+        let me = await friendsApi.register(username, displayName || username, password, '💪');
+        if (photo) me = await friendsApi.setPhoto(photo).catch(() => me);
         // Solo se actualiza el perfil (peso y sexo); rutinas e historial no se tocan
         const bw = parseFloat(bodyWeight.replace(',', '.'));
         storage.saveUserProfile({
@@ -57,11 +59,11 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
           gender,
           name: me.display_name,
         });
+        haptics.success();
         onLoggedIn(me, { isNew: true, restored: false });
         return;
       }
       const me = await friendsApi.login(username, password);
-      // En un móvil sin entrenos, si hay copia en la nube, ofrecer recuperarla
       if (storage.getWorkoutHistory().length === 0) {
         const fresh = await friendsApi.refreshMe().catch(() => null);
         if (fresh?.backup_updated_at) {
@@ -92,27 +94,30 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
 
   if (restoreStep) {
     return (
-      <div className={`space-y-4 ${welcome ? '' : 'pb-24'}`}>
-        <div className="p-5 bg-sky-500/10 border border-sky-400/30 rounded-3xl space-y-3">
-          <p className="text-base font-black text-white flex items-center gap-2">
-            <Cloud className="w-5 h-5 text-sky-300" /> Tienes una copia en la nube
-          </p>
-          <p className="text-sm text-neutral-300">
+      <div className="animate-screen flex flex-col gap-6 pt-10">
+        <span className="w-14 h-14 rounded-2xl bg-[#0F2A20] text-[#3FB68B] flex items-center justify-center">
+          <Cloud className="w-7 h-7" />
+        </span>
+        <div className="space-y-2">
+          <h1 className="text-[28px] leading-9 font-bold tracking-tight">Tienes una copia en la nube</h1>
+          <p className="text-[15px] leading-6 text-neutral-400">
             Guardada {timeAgo(restoreStep.at)}. ¿La cargamos en este móvil? Recuperarás tus rutinas, historial y récords.
           </p>
-          <ErrorBox msg={error} />
+        </div>
+        <ErrorBox msg={error} />
+        <div className="space-y-2.5">
           <button
             onClick={restore}
             disabled={busy}
-            className="w-full py-3.5 rounded-2xl bg-sky-400 text-neutral-950 text-sm font-black flex items-center justify-center gap-2"
+            className="w-full h-[54px] rounded-[14px] bg-amber-400 text-neutral-950 text-base font-bold flex items-center justify-center gap-2"
           >
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
+            {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <CloudDownload className="w-5 h-5" />}
             Recuperar mi copia
           </button>
           <button
             onClick={() => onLoggedIn(restoreStep.me, { isNew: false, restored: false })}
             disabled={busy}
-            className="w-full py-3 rounded-2xl bg-neutral-900 border border-neutral-800 text-neutral-300 text-xs font-bold"
+            className="w-full h-12 rounded-[14px] text-neutral-300 text-[15px] font-semibold"
           >
             Empezar de cero en este móvil
           </button>
@@ -122,77 +127,38 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
   }
 
   return (
-    <div className={`space-y-5 ${welcome ? '' : 'pb-24'}`}>
-      {welcome ? (
-        <div className="text-center space-y-3 pt-4">
-          <img src="/icon.svg" alt="" className="w-20 h-20 rounded-3xl mx-auto shadow-lg shadow-amber-400/20" />
-          <div>
-            <h1 className="text-2xl font-black text-white tracking-tight">IronTrack Pro</h1>
-            <p className="text-xs text-neutral-400 mt-1">
-              Crea tu cuenta para entrenar con tus amigos, comparar rangos y tener tu copia en la nube.
-            </p>
-          </div>
-          {hasLocalData && (
-            <p className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-3 py-2">
-              Tus rutinas y entrenos de este móvil se mantienen tal cual.
-            </p>
-          )}
+    <div className="animate-screen flex flex-col gap-7 pt-4">
+      <div className="flex flex-col gap-4">
+        <img src="/icon.svg" alt="" className="w-14 h-14 rounded-2xl" />
+        <div className="space-y-2">
+          <h1 className="text-[30px] leading-9 font-bold tracking-tight">
+            Entrena con
+            <br />
+            tu gente
+          </h1>
+          <p className="text-[15px] leading-6 text-neutral-400">
+            Registra tus entrenos, compara rangos con tus amigos y guarda todo en la nube.
+          </p>
         </div>
-      ) : (
-        <div className="p-5 bg-gradient-to-br from-amber-500/15 via-neutral-900 to-neutral-900 border border-amber-500/25 rounded-3xl space-y-4">
-          <div>
-            <h1 className="text-xl font-black text-white tracking-tight">Amigos</h1>
-            <p className="text-xs text-neutral-400 mt-1">
-              Crea tu cuenta para entrenar con tu gente. Tus amigos solo ven tus récords, tus rangos y el resumen de tus
-              entrenos.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-[11px] text-neutral-300">
-            {[
-              [Users, 'Añade amigos por usuario'],
-              [Trophy, 'Compara rangos y récords'],
-              [Swords, 'Retos a duelo en directo'],
-              [Cloud, 'Copia en la nube'],
-            ].map(([Icon, text], i) => {
-              const I = Icon as typeof Users;
-              return (
-                <div key={i} className="flex items-center gap-2 p-2 rounded-xl bg-neutral-950/60 border border-neutral-800">
-                  <I className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>{text as string}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div className="flex p-1 bg-neutral-900 border border-neutral-800 rounded-2xl">
-        {(
-          [
-            ['register', 'Crear cuenta'],
-            ['login', 'Ya tengo cuenta'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setMode(id);
-              setError(null);
-            }}
-            className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition ${
-              mode === id ? 'bg-amber-400 text-neutral-950' : 'text-neutral-400'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
       </div>
 
-      <form onSubmit={submit} className="space-y-3.5">
+      <Segmented
+        label="Acceso"
+        value={mode}
+        onChange={(m) => {
+          setMode(m);
+          setError(null);
+        }}
+        options={[
+          { id: 'register', label: 'Crear cuenta' },
+          { id: 'login', label: 'Ya tengo cuenta' },
+        ]}
+      />
+
+      <form onSubmit={submit} className="flex flex-col gap-3.5">
         {mode === 'register' && (
-          <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-neutral-400">Tu nombre (lo verán tus amigos)</span>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-neutral-400">Tu nombre (lo verán tus amigos)</span>
             <input
               className={inputCls}
               value={displayName}
@@ -204,10 +170,10 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
           </label>
         )}
 
-        <label className="block space-y-1.5">
-          <span className="text-xs font-semibold text-neutral-400">Usuario</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-neutral-400">Usuario</span>
           <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500 text-sm">@</span>
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500">@</span>
             <input
               className={`${inputCls} pl-8`}
               value={username}
@@ -219,15 +185,10 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
               required
             />
           </div>
-          {mode === 'register' && (
-            <span className="text-[11px] text-neutral-500">
-              Con este nombre te añadirán tus amigos. Letras, números, punto o guion bajo.
-            </span>
-          )}
         </label>
 
-        <label className="block space-y-1.5">
-          <span className="text-xs font-semibold text-neutral-400">Contraseña</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-neutral-400">Contraseña</span>
           <input
             className={inputCls}
             type="password"
@@ -237,18 +198,13 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
             autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
             required
           />
-          {mode === 'register' && (
-            <span className="text-[11px] text-amber-300/90">
-              Apúntala: la cuenta no usa email, así que no se puede recuperar si la olvidas.
-            </span>
-          )}
         </label>
 
         {mode === 'register' && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-neutral-400">Peso corporal (kg)</span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-neutral-400">Peso corporal (kg)</span>
                 <input
                   className={inputCls}
                   inputMode="decimal"
@@ -257,9 +213,9 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
                   placeholder="75"
                 />
               </label>
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold text-neutral-400 block">Sexo</span>
-                <div className="flex p-1 bg-neutral-950 border border-neutral-800 rounded-xl h-[46px]">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-neutral-400">Sexo</span>
+                <div className="h-[50px] grid grid-cols-2 p-[3px] border border-neutral-700 rounded-xl bg-neutral-900">
                   {(
                     [
                       ['male', 'Hombre'],
@@ -270,9 +226,8 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
                       key={g}
                       type="button"
                       onClick={() => setGender(g)}
-                      className={`flex-1 rounded-lg text-xs font-bold ${
-                        gender === g ? 'bg-neutral-800 text-white' : 'text-neutral-500'
-                      }`}
+                      aria-pressed={gender === g}
+                      className={`rounded-[9px] text-sm ${gender === g ? 'bg-neutral-700 text-white font-semibold' : 'text-neutral-400'}`}
                     >
                       {label}
                     </button>
@@ -280,13 +235,11 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
                 </div>
               </div>
             </div>
-            <p className="text-[11px] text-neutral-500 -mt-1.5">
-              Se usan para calcular tus rangos de fuerza. Puedes cambiarlos cuando quieras en Progreso → Rangos.
+            <PhotoPicker user={{ display_name: displayName || username || '?', username, photo }} onChange={setPhoto} />
+            <p className="text-xs leading-[18px] text-neutral-400">
+              La cuenta no usa email: apunta tu contraseña, no se puede recuperar. El peso y el sexo sirven para calcular tus
+              rangos.
             </p>
-            <div className="space-y-1.5">
-              <span className="text-xs font-semibold text-neutral-400">Avatar</span>
-              <AvatarPicker value={avatar} onChange={setAvatar} />
-            </div>
           </>
         )}
 
@@ -295,31 +248,19 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel, welcome
         <button
           type="submit"
           disabled={busy || username.length < 3 || password.length < 6}
-          className="w-full py-3.5 rounded-2xl bg-amber-400 text-neutral-950 font-black text-sm disabled:opacity-40 flex items-center justify-center gap-2"
+          className="mt-1 h-[54px] rounded-[14px] bg-amber-400 text-neutral-950 font-bold text-base disabled:opacity-40 flex items-center justify-center gap-2"
         >
-          {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+          {busy && <Loader2 className="w-5 h-5 animate-spin" />}
           {mode === 'register' ? 'Crear cuenta' : 'Entrar'}
         </button>
+        {hasLocalData && (
+          <p className="text-center text-xs text-neutral-500">Tus rutinas y entrenos de este móvil se mantienen.</p>
+        )}
       </form>
 
-      {onSkip && (
-        <button
-          type="button"
-          onClick={onSkip}
-          className="w-full py-2 text-xs font-semibold text-neutral-500 hover:text-neutral-300"
-        >
-          Entrar sin cuenta (podrás crearla luego en Amigos)
-        </button>
-      )}
-
       {onOpenLiveDuel && (
-        <button
-          type="button"
-          onClick={onOpenLiveDuel}
-          className="w-full py-3 rounded-2xl bg-neutral-900 border border-neutral-800 text-neutral-300 text-xs font-bold flex items-center justify-center gap-2"
-        >
-          <Swords className="w-4 h-4 text-amber-400" />
-          Duelo en vivo con código (sin cuenta)
+        <button type="button" onClick={onOpenLiveDuel} className="text-[13px] font-semibold text-neutral-400">
+          Duelo en vivo con código
         </button>
       )}
     </div>

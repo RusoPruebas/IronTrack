@@ -28,6 +28,8 @@ export interface PublicUser {
   username: string;
   display_name: string;
   avatar: string;
+  /** Foto (data URL pequeña) o null = se muestran las iniciales */
+  photo?: string | null;
   last_seen: string;
   summary: PublicSummary;
   stats_updated_at: string | null;
@@ -58,7 +60,7 @@ export interface WorkoutComment {
   id: string;
   body: string;
   created_at: string;
-  user: Pick<PublicUser, 'id' | 'display_name' | 'avatar'>;
+  user: Pick<PublicUser, 'id' | 'display_name' | 'avatar' | 'photo' | 'username'>;
 }
 
 export type WorkoutSocial = Pick<WorkoutSummary, 'reactions' | 'my_reactions' | 'comments'>;
@@ -70,7 +72,7 @@ export interface InboxItem {
   at: string;
   workout_id: string;
   title?: string | null;
-  user: Pick<PublicUser, 'id' | 'display_name' | 'avatar'>;
+  user: Pick<PublicUser, 'id' | 'display_name' | 'avatar' | 'photo' | 'username'>;
 }
 
 /** Rutina tal como la ven tus amigos */
@@ -82,7 +84,8 @@ export interface SharedRoutine {
   exercises: RoutineTemplate['exercises'];
 }
 
-export const REACTIONS = ['💪', '🔥', '👏', '😂', '🏆'];
+/** Reacciones: se guardan como emoji en el servidor, en la app se dibujan con iconos propios */
+export const REACTIONS = ['🔥', '💪', '🏆'] as const;
 
 export interface DuelInvite {
   id: string;
@@ -133,6 +136,7 @@ const ERRORS: Record<string, string> = {
   EMPTY: 'Escribe algo primero.',
   TOO_MANY_REQUESTS: 'Has enviado demasiadas solicitudes. Espera un poco.',
   BACKUP_TOO_BIG: 'La copia es demasiado grande para subirla.',
+  BAD_PHOTO: 'Esa foto no se puede usar. Prueba con otra.',
 };
 
 export class FriendsError extends Error {}
@@ -374,6 +378,14 @@ export const friendsApi = {
     if (acc) writeAccount({ ...acc, user });
     competitionService.setUserName(user.display_name);
     competitionService.setUserAvatar(user.avatar);
+    return user;
+  },
+
+  /** Foto de perfil (data URL ya reducida) o '' para volver a las iniciales */
+  async setPhoto(photo: string): Promise<Me> {
+    const acc = readAccount();
+    const user = await rpc<Me>('acc_set_photo', { p_token: token(), p_photo: photo });
+    if (acc) writeAccount({ ...acc, user });
     return user;
   },
 
