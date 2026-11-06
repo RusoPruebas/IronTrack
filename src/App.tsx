@@ -80,7 +80,8 @@ export default function App() {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       poll();
-      if (Date.now() - lastSync > 10 * 60000) {
+      // Al volver a la app: sincronizar (otro móvil puede haber guardado algo)
+      if (Date.now() - lastSync > 2 * 60000) {
         lastSync = Date.now();
         friendsApi.backgroundSync();
       }
@@ -191,6 +192,9 @@ export default function App() {
     setActiveWorkout(storage.getActiveWorkout());
     widgetBridge.syncWidgetData();
   };
+
+  // Si llegan datos de otro móvil, refrescar las pantallas
+  useEffect(() => friendsApi.onRemoteChange(() => handleDataChanged()), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (showWelcome) {
     return (

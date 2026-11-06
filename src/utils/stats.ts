@@ -253,3 +253,48 @@ export const fmtCompact = (n: number) => {
 
 export const fmtDate = (t: number, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
   new Date(t).toLocaleDateString('es-ES', opts);
+
+// ---------- Mapa muscular por periodo ----------
+
+export type BodyPeriod = 'week' | 'avg4' | 'all';
+
+export interface MuscleLoad {
+  /** Series del periodo (en "media 4 sem", series por semana). El músculo secundario cuenta media serie. */
+  sets: Partial<Record<MuscleGroup, number>>;
+  /** Ejercicios que más han trabajado cada músculo, de más a menos series */
+  exercises: Partial<Record<MuscleGroup, { name: string; sets: number }[]>>;
+  totalSets: number;
+}
+
+export function muscleLoad(history: CompletedWorkout[], period: BodyPeriod, now = Date.now()): MuscleLoad {
+  const from = period === 'week' ? startOfWeek(now) : period === 'avg4' ? startOfWeek(now) - 3 * 7 * DAY : 0;
+  const divisor = period === 'avg4' ? 4 : 1;
+  const sets: Partial<Record<MuscleGroup, number>> = {};
+  const ex: Partial<Record<MuscleGroup, Record<string, number>>> = {};
+  let totalSets = 0;
+  const add = (m: MuscleGroup, n: number, name: string) => {
+    if (!MUSCLE_LABELS[m]) return;
+    sets[m] = (sets[m] || 0) + n;
+    const byEx = (ex[m] = ex[m] || {});
+    byEx[name] = (byEx[name] || 0) + n;
+  };
+  history.forEach((w) => {
+    if (workoutTime(w) < from) return;
+    (w.exercises || []).forEach((e) => {
+      const n = workingSets(e.sets).length;
+      if (!n) return;
+      totalSets += n;
+      add(e.exercise.category, n, e.exercise.name);
+      (e.exercise.secondaryMuscles || []).forEach((s) => s !== e.exercise.category && add(s, n * 0.5, e.exercise.name));
+    });
+  });
+  const round = (v: number) => Math.round((v / divisor) * 10) / 10;
+  (Object.keys(sets) as MuscleGroup[]).forEach((m) => (sets[m] = round(sets[m] || 0)));
+  const exercises: MuscleLoad['exercises'] = {};
+  (Object.keys(ex) as MuscleGroup[]).forEach((m) => {
+    exercises[m] = Object.entries(ex[m] || {})
+      .map(([name, n]) => ({ name, sets: round(n) }))
+      .sort((a, b) => b.sets - a.sets);
+  });
+  return { sets, exercises, totalSets: Math.round(totalSets / divisor) };
+}

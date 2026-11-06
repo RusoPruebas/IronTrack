@@ -150,7 +150,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
             </div>
 
             {/* Test Button */}
-            <div className="p-4 bg-gradient-to-r from-amber-500/10 to-transparent border border-amber-500/20 rounded-2xl space-y-3">
+            <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="text-xs font-bold text-white">Probar Notificación en Vivo</h4>

@@ -3,11 +3,11 @@
     android:initialLayout="@layout/irontrack_widget_start"
     android:previewLayout="@layout/irontrack_widget_start"
     android:minWidth="110dp"
-    android:minHeight="40dp"
+    android:minHeight="110dp"
     android:minResizeWidth="100dp"
     android:minResizeHeight="40dp"
     android:targetCellWidth="2"
-    android:targetCellHeight="1"
+    android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

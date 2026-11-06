@@ -1,6 +1,10 @@
 package __PACKAGE__;
 
+import android.app.Activity;
 import android.content.ClipData;
+import android.graphics.Color;
+import android.view.View;
+import android.view.Window;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -34,7 +38,51 @@ public class IronWidgetPlugin extends Plugin {
 
     @Override
     public void load() {
-        if (getActivity() != null) readAction(getActivity().getIntent());
+        if (getActivity() != null) {
+            readAction(getActivity().getIntent());
+            paintSystemBars(getActivity());
+        }
+    }
+
+    /** Fondo de la app: barra de estado (hora, batería) y barra de navegación del mismo color */
+    private static final int APP_BG = Color.parseColor("#0B0B0C");
+
+    @SuppressWarnings("deprecation")
+    private void paintSystemBars(Activity activity) {
+        activity.runOnUiThread(() -> {
+            try {
+                Window w = activity.getWindow();
+                // Lo que se ve detrás de las barras (Android 15+ dibuja de borde a borde)
+                w.getDecorView().setBackgroundColor(APP_BG);
+                if (bridge != null && bridge.getWebView() != null) {
+                    bridge.getWebView().setBackgroundColor(APP_BG);
+                    // Sin barra de desplazamiento al hacer scroll
+                    bridge.getWebView().setVerticalScrollBarEnabled(false);
+                    bridge.getWebView().setHorizontalScrollBarEnabled(false);
+                }
+                if (Build.VERSION.SDK_INT < 35) {
+                    w.setStatusBarColor(APP_BG);
+                    w.setNavigationBarColor(APP_BG);
+                }
+                // Iconos blancos sobre fondo oscuro
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.view.WindowInsetsController c = w.getInsetsController();
+                    if (c != null) {
+                        c.setSystemBarsAppearance(0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                    }
+                } else {
+                    View d = w.getDecorView();
+                    int f = d.getSystemUiVisibility();
+                    f &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= 26) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    d.setSystemUiVisibility(f);
+                }
+            } catch (Exception ignored) {
+                // Si algo falla, la app sigue igual
+            }
+        });
     }
 
     @Override
@@ -64,6 +112,28 @@ public class IronWidgetPlugin extends Plugin {
             return;
         }
         Context context = getContext();
+        // Imágenes ya dibujadas por la app (mancuerna, mapa muscular): PNG en base64
+        JSObject images = call.getObject("images");
+        if (images != null) {
+            java.util.Iterator<String> keys = images.keys();
+            while (keys.hasNext()) {
+                String name = keys.next();
+                if (!name.matches("[a-z0-9_]{1,40}")) continue;
+                String b64 = images.optString(name, null);
+                if (b64 == null) continue;
+                try {
+                    int comma = b64.indexOf(',');
+                    byte[] bytes = android.util.Base64.decode(comma >= 0 ? b64.substring(comma + 1) : b64, android.util.Base64.DEFAULT);
+                    File dir = new File(context.getFilesDir(), IronWidgetRenderer.IMAGE_DIR);
+                    if (!dir.exists()) dir.mkdirs();
+                    try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
+                        out.write(bytes);
+                    }
+                } catch (Exception ignored) {
+                    // Una imagen dañada no debe impedir actualizar el resto
+                }
+            }
+        }
         context.getSharedPreferences(IronWidgetRenderer.PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(IronWidgetRenderer.KEY_DATA, data)

@@ -86,7 +86,7 @@ export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged }) => {
 
         {me && (
           <section className="space-y-2">
-            <h2 className="section-label px-1">Copia en la nube</h2>
+            <h2 className="section-label px-1">Nube y otros móviles</h2>
             <ListGroup>
               <div className="flex items-center gap-3 px-4 py-3.5">
                 <span
@@ -97,18 +97,18 @@ export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged }) => {
                   {me.backup_updated_at ? <Cloud className="w-5 h-5" /> : <CloudOff className="w-5 h-5" />}
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-semibold">{me.backup_updated_at ? 'Todo guardado' : 'Sin copia todavía'}</span>
+                  <span className="block text-[15px] font-semibold">{me.backup_updated_at ? 'Sincronizado' : 'Sin sincronizar todavía'}</span>
                   <span className="block text-[13px] text-neutral-400">
                     {me.backup_updated_at
-                      ? `Última copia ${timeAgo(me.backup_updated_at)} · ${fmtBytes(me.backup_bytes)}`
-                      : 'Pulsa «Guardar ahora» para hacer la primera'}
+                      ? `Última vez ${timeAgo(me.backup_updated_at)} · ${fmtBytes(me.backup_bytes)}`
+                      : 'Pulsa «Sincronizar» para subir tus datos'}
                   </span>
                 </span>
               </div>
               <label className="flex items-center gap-3 px-4 py-3.5">
                 <span className="flex-1">
-                  <span className="block text-[15px]">Copia automática</span>
-                  <span className="block text-xs text-neutral-500">Al terminar cada entreno y al abrir la app</span>
+                  <span className="block text-[15px]">Sincronizar solo</span>
+                  <span className="block text-xs text-neutral-500">Al abrir la app, al volver a ella y al terminar un entreno</span>
                 </span>
                 <input
                   type="checkbox"
@@ -129,11 +129,17 @@ export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged }) => {
               </label>
               <div className="grid grid-cols-2 gap-2 p-3">
                 <button
-                  onClick={() => run('up', () => friendsApi.backupNow(), 'Copia guardada en la nube')}
+                  onClick={async () => {
+                    let got = false;
+                    const ok = await run('up', async () => {
+                      got = (await friendsApi.backupNow()).changedLocal;
+                    }, 'Sincronizado');
+                    if (ok && got) onDataChanged();
+                  }}
                   disabled={!!busy}
                   className="h-11 rounded-xl bg-neutral-100 text-neutral-950 text-sm font-bold flex items-center justify-center gap-1.5"
                 >
-                  {busy === 'up' && <Loader2 className="w-4 h-4 animate-spin" />}Guardar ahora
+                  {busy === 'up' && <Loader2 className="w-4 h-4 animate-spin" />}Sincronizar
                 </button>
                 <button
                   onClick={() => setConfirmRestore(true)}
@@ -144,6 +150,10 @@ export const AccountModal: React.FC<Props> = ({ onClose, onDataChanged }) => {
                 </button>
               </div>
             </ListGroup>
+            <p className="px-1 text-xs leading-[18px] text-neutral-500">
+              Entra con tu cuenta en otro móvil y tendrás lo mismo en los dos: se juntan los entrenos y, si editas una rutina en los
+              dos, se queda el último cambio. «Recuperar» sustituye todo lo de este móvil por la nube.
+            </p>
           </section>
         )}
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, Play, Pencil, Copy, Trash2, Trophy, Timer } from 'lucide-react';
+import { ChevronLeft, Play, Pencil, Copy, Trash2, Trophy, Timer, Sparkles } from 'lucide-react';
 import { RoutineTemplate } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { formatRepRange } from '../../utils/progression';
@@ -16,6 +16,7 @@ interface RoutineDetailModalProps {
   onEdit?: (routine: RoutineTemplate) => void;
   onDuplicate?: (routine: RoutineTemplate) => void;
   onDelete?: (routine: RoutineTemplate) => void;
+  onReview?: (routine: RoutineTemplate) => void;
 }
 
 /** Minutos aproximados: series × (≈45 s de trabajo + descanso) */
@@ -34,6 +35,7 @@ export const RoutineDetailModal: React.FC<RoutineDetailModalProps> = ({
   onEdit,
   onDuplicate,
   onDelete,
+  onReview,
 }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!isOpen || !routine) return null;
@@ -64,6 +66,15 @@ export const RoutineDetailModal: React.FC<RoutineDetailModalProps> = ({
             Rutinas
           </button>
           <div className="flex items-center gap-1">
+            {onReview && (
+              <button
+                onClick={() => onReview(routine)}
+                aria-label="Compartir para revisar"
+                className="w-10 h-10 rounded-xl text-neutral-300 flex items-center justify-center active:bg-neutral-900"
+              >
+                <Sparkles className="w-[18px] h-[18px]" />
+              </button>
+            )}
             {onEdit && (
               <button
                 onClick={() => onEdit(routine)}

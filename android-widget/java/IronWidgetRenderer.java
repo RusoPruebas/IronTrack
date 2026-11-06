@@ -6,18 +6,28 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.Build;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.Calendar;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
- * Dibuja los 4 widgets de IronTrack a partir de los datos que manda la app.
- * Todo lo que depende del día ("hoy", "esta semana") se calcula aquí, para que
- * siga siendo correcto aunque no abras la app.
+ * Dibuja los widgets de IronTrack (diseño 2.2) a partir de los datos que manda la app.
+ * Todo lo que depende del día ("hoy", "esta semana", el ánimo de la mancuerna, el mes)
+ * se calcula aquí, para que siga siendo correcto aunque no abras la app.
  */
 public final class IronWidgetRenderer {
 
@@ -25,21 +35,37 @@ public final class IronWidgetRenderer {
     public static final String KEY_DATA = "data";
     public static final String EXTRA_ACTION = "irontrack_action";
     public static final String ACTION_START = "start_today";
+    /** Carpeta (dentro de los archivos de la app) con las imágenes que dibuja la app */
+    public static final String IMAGE_DIR = "widget";
 
     private static final long DAY = 24L * 60 * 60 * 1000;
-    private static final int COLOR_ON_DARK = 0xFF171717;
-    private static final int COLOR_MUTED = 0xFF737373;
+    private static final int C_BG = 0xFF0B0B0C;
+    private static final int C_TEXT = 0xFFF4F4F5;
+    private static final int C_MUTED = 0xFF8B8B93;
+    private static final int C_ACCENT = 0xFFF5A524;
+    private static final int C_ACCENT_DIM = 0xFF4A3210;
+    private static final int C_CELL = 0xFF26262A;
+    private static final int C_CELL_FUTURE = 0xFF18181B;
+
+    private static final String[] MONTHS = {"ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
+            "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"};
+    private static final String[] DAYS = {"LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DOMINGO"};
 
     private IronWidgetRenderer() {}
 
-    /** Redibuja todos los widgets colocados, de los 4 tipos */
+    private static final Class<?>[] ALL = new Class<?>[] {
+            IronTrackWidgetProvider.class,
+            IronStreakWidgetProvider.class,
+            IronStartWidgetProvider.class,
+            IronLastWidgetProvider.class,
+            IronMonthWidgetProvider.class,
+            IronMusclesWidgetProvider.class,
+            IronRestWidgetProvider.class};
+
+    /** Redibuja todos los widgets colocados */
     public static void refreshAll(Context context) {
         AppWidgetManager m = AppWidgetManager.getInstance(context);
-        for (Class<?> cls : new Class<?>[] {
-                IronTrackWidgetProvider.class,
-                IronStreakWidgetProvider.class,
-                IronStartWidgetProvider.class,
-                IronLastWidgetProvider.class}) {
+        for (Class<?> cls : ALL) {
             int[] ids = m.getAppWidgetIds(new ComponentName(context, cls));
             if (ids == null) continue;
             for (int id : ids) render(context, m, id, cls);
@@ -48,14 +74,16 @@ public final class IronWidgetRenderer {
 
     static void render(Context context, AppWidgetManager m, int id, Class<?> cls) {
         RemoteViews v;
-        if (cls == IronStreakWidgetProvider.class) {
-            v = streak(context);
-        } else if (cls == IronStartWidgetProvider.class) {
-            v = start(context);
-        } else if (cls == IronLastWidgetProvider.class) {
-            v = last(context);
-        } else {
-            v = today(context);
+        try {
+            if (cls == IronStreakWidgetProvider.class) v = streak(context);
+            else if (cls == IronStartWidgetProvider.class) v = start(context);
+            else if (cls == IronLastWidgetProvider.class) v = last(context);
+            else if (cls == IronMonthWidgetProvider.class) v = month(context);
+            else if (cls == IronMusclesWidgetProvider.class) v = muscles(context);
+            else if (cls == IronRestWidgetProvider.class) v = rest(context);
+            else v = today(context);
+        } catch (Exception e) {
+            return; // nunca romper la pantalla de inicio
         }
         m.updateAppWidget(id, v);
     }
@@ -72,25 +100,33 @@ public final class IronWidgetRenderer {
         }
     }
 
+    private static long now() {
+        return System.currentTimeMillis();
+    }
+
     private static boolean trainedToday(JSONObject d) {
         long last = d.optLong("lastWorkoutTime", 0);
-        return last > 0 && sameDay(last, System.currentTimeMillis());
+        return last > 0 && sameDay(last, now());
+    }
+
+    private static boolean trainedThisWeek(JSONObject d) {
+        return d.optLong("lastWorkoutTime", 0) >= startOfWeek(now());
     }
 
     private static int weeklyWorkouts(JSONObject d) {
-        return d.optLong("syncedAt", 0) >= startOfWeek(System.currentTimeMillis()) ? d.optInt("weeklyWorkouts", 0) : 0;
+        return d.optLong("syncedAt", 0) >= startOfWeek(now()) ? d.optInt("weeklyWorkouts", 0) : 0;
     }
 
     private static int weekStreak(JSONObject d) {
         long last = d.optLong("lastWorkoutTime", 0);
-        if (last < startOfWeek(System.currentTimeMillis()) - 7 * DAY) return 0;
+        if (last < startOfWeek(now()) - 7 * DAY) return 0;
         return d.optInt("weekStreak", 0);
     }
 
     private static boolean[] weekDays(JSONObject d) {
         boolean[] out = new boolean[7];
         JSONArray arr = d.optJSONArray("weekDays");
-        boolean sameWeek = d.optLong("syncedAt", 0) >= startOfWeek(System.currentTimeMillis());
+        boolean sameWeek = d.optLong("syncedAt", 0) >= startOfWeek(now());
         if (arr != null && sameWeek) {
             for (int i = 0; i < Math.min(7, arr.length()); i++) out[i] = arr.optBoolean(i, false);
         }
@@ -98,7 +134,9 @@ public final class IronWidgetRenderer {
         return out;
     }
 
-    private static JSONObject routineForToday(JSONObject d) {
+    private static JSONObject nextRoutine(JSONObject d) {
+        JSONObject r = d.optJSONObject("nextRoutine");
+        if (r != null) return r;
         JSONArray week = d.optJSONArray("weekRoutines");
         if (week != null && week.length() == 7) {
             int idx = todayIndex();
@@ -107,10 +145,28 @@ public final class IronWidgetRenderer {
         return d.optJSONObject("todayRoutine");
     }
 
-    private static String activeWorkout(JSONObject d) {
-        if (d.isNull("activeWorkoutTitle")) return null;
-        String t = d.optString("activeWorkoutTitle", "");
-        return t.isEmpty() ? null : t;
+    private static JSONObject active(JSONObject d) {
+        JSONObject a = d.optJSONObject("active");
+        if (a != null) return a;
+        if (!d.isNull("activeWorkoutTitle") && !d.optString("activeWorkoutTitle", "").isEmpty()) {
+            JSONObject legacy = new JSONObject();
+            try {
+                legacy.put("title", d.optString("activeWorkoutTitle"));
+            } catch (Exception ignored) {
+            }
+            return legacy;
+        }
+        return null;
+    }
+
+    private static Bitmap image(Context c, String name) {
+        File f = new File(new File(c.getFilesDir(), IMAGE_DIR), name + ".png");
+        if (!f.exists()) return null;
+        try {
+            return BitmapFactory.decodeFile(f.getAbsolutePath());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------- clics
@@ -124,7 +180,7 @@ public final class IronWidgetRenderer {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    // ------------------------------------------------------- 1) Hoy toca
+    // ------------------------------------------------------- 1) Hoy toca (4x2)
 
     static RemoteViews today(Context c) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget);
@@ -133,51 +189,63 @@ public final class IronWidgetRenderer {
         PendingIntent start = openApp(c, ACTION_START, 101);
         if (start != null) v.setOnClickPendingIntent(R.id.widget_start, start);
 
-        String badge = "";
-        String title = "Abre IronTrack para empezar";
+        String kicker = "HOY TOCA";
+        String title = "Abre IronTrack";
         String subtitle = "";
-        String[] lines = new String[] {"", "", ""};
-        boolean showStart = false;
+        String[] names = {"", "", ""};
+        String[] vals = {"", "", ""};
+        String button = "▶ Empezar";
+        boolean showButton = false;
 
         JSONObject d = data(c);
         if (d != null) {
+            JSONObject act = active(d);
             int weekly = weeklyWorkouts(d);
-            int streak = weekStreak(d);
-            if (streak > 0) badge = "🔥 " + streak + " sem";
-            String active = activeWorkout(d);
-
-            if (active != null) {
-                title = "⏱️ Entreno en curso";
-                subtitle = active;
-                showStart = true;
+            if (act != null) {
+                kicker = "ENTRENO EN CURSO";
+                title = act.optString("title", "Entreno");
+                int done = act.optInt("doneSets", 0);
+                int total = act.optInt("totalSets", 0);
+                subtitle = total > 0 ? done + " de " + total + " series" : "Toca para seguir";
+                String next = act.optString("next", "");
+                if (!next.isEmpty()) {
+                    names[0] = "Siguiente: " + next;
+                }
+                button = "▶ Seguir";
+                showButton = true;
             } else if (trainedToday(d)) {
-                title = "✅ Entreno de hoy hecho";
+                kicker = "HOY · HECHO";
                 JSONObject last = d.optJSONObject("lastWorkout");
-                if (last != null) subtitle = last.optString("title", "") + " · " + fmtKg(last.optDouble("volumeKg", 0)) + " kg";
-                lines[0] = weekly + (weekly == 1 ? " entreno" : " entrenos") + " esta semana";
-                lines[1] = "¡Buen trabajo! 💪";
+                title = last != null ? last.optString("title", "Entreno") : "Entreno hecho";
+                subtitle = weekly + (weekly == 1 ? " entreno" : " entrenos") + " esta semana";
+                if (last != null) {
+                    names[0] = "Volumen";
+                    vals[0] = fmtVolume(last.optDouble("volumeKg", 0));
+                    names[1] = "Series";
+                    vals[1] = String.valueOf(last.optInt("sets", 0));
+                }
             } else {
-                JSONObject routine = routineForToday(d);
+                JSONObject routine = nextRoutine(d);
                 if (routine != null) {
-                    showStart = true;
-                    title = "Hoy toca: " + routine.optString("title", "Entreno");
+                    kicker = "HOY TOCA · " + DAYS[todayIndex()];
+                    title = routine.optString("title", "Entreno");
                     int count = routine.optInt("exercisesCount", 0);
-                    subtitle = count + (count == 1 ? " ejercicio" : " ejercicios") + " · "
-                            + weekly + (weekly == 1 ? " entreno" : " entrenos") + " esta semana";
+                    int minutes = routine.optInt("minutes", 0);
+                    subtitle = count + (count == 1 ? " ejercicio" : " ejercicios") + (minutes > 0 ? " · ≈" + minutes + " min" : "");
                     JSONArray exercises = routine.optJSONArray("exercises");
                     if (exercises != null) {
                         for (int i = 0; i < Math.min(3, exercises.length()); i++) {
                             JSONObject ex = exercises.optJSONObject(i);
                             if (ex == null) continue;
-                            String name = ex.optString("name", "Ejercicio");
-                            if (ex.has("previousWeight") && !ex.isNull("previousWeight")) {
-                                lines[i] = "• " + name + " · " + fmtKg(ex.optDouble("previousWeight", 0))
-                                        + " kg × " + ex.optInt("previousReps", 0);
-                            } else {
-                                lines[i] = "• " + name + " · " + ex.optInt("targetSets", 3) + "×" + ex.optInt("defaultReps", 10);
+                            names[i] = ex.optString("name", "Ejercicio");
+                            String sr = ex.optInt("targetSets", 3) + " × " + ex.optInt("defaultReps", 10);
+                            if (ex.has("previousWeight") && !ex.isNull("previousWeight") && ex.optDouble("previousWeight", 0) > 0) {
+                                sr += " · " + fmtKg(ex.optDouble("previousWeight", 0)) + " kg";
                             }
+                            vals[i] = sr;
                         }
                     }
+                    showButton = true;
                 } else {
                     title = "Crea tu primera rutina";
                     subtitle = "Toca para abrir la app";
@@ -185,22 +253,40 @@ public final class IronWidgetRenderer {
             }
         }
 
-        v.setTextViewText(R.id.widget_badge, badge);
-        v.setViewVisibility(R.id.widget_badge, showStart || badge.isEmpty() ? View.GONE : View.VISIBLE);
-        v.setTextViewText(R.id.widget_start, d != null && activeWorkout(d) != null ? "▶ Seguir" : "▶ Empezar");
-        v.setViewVisibility(R.id.widget_start, showStart ? View.VISIBLE : View.GONE);
+        v.setTextViewText(R.id.widget_kicker, kicker);
         v.setTextViewText(R.id.widget_title, title);
         v.setTextViewText(R.id.widget_subtitle, subtitle);
         v.setViewVisibility(R.id.widget_subtitle, subtitle.isEmpty() ? View.GONE : View.VISIBLE);
-        int[] ids = new int[] {R.id.widget_line1, R.id.widget_line2, R.id.widget_line3};
-        for (int i = 0; i < ids.length; i++) {
-            v.setTextViewText(ids[i], lines[i]);
-            v.setViewVisibility(ids[i], lines[i].isEmpty() ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.widget_start, button);
+        v.setViewVisibility(R.id.widget_start, showButton ? View.VISIBLE : View.GONE);
+        int[] rows = {R.id.widget_row1, R.id.widget_row2, R.id.widget_row3};
+        int[] nameIds = {R.id.widget_line1, R.id.widget_line2, R.id.widget_line3};
+        int[] valIds = {R.id.widget_val1, R.id.widget_val2, R.id.widget_val3};
+        for (int i = 0; i < 3; i++) {
+            v.setTextViewText(nameIds[i], names[i]);
+            v.setTextViewText(valIds[i], vals[i]);
+            v.setViewVisibility(rows[i], names[i].isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        boolean[] days = d != null ? weekDays(d) : new boolean[7];
+        int[] dayIds = {R.id.widget_d0, R.id.widget_d1, R.id.widget_d2, R.id.widget_d3, R.id.widget_d4, R.id.widget_d5, R.id.widget_d6};
+        int today = todayIndex();
+        for (int i = 0; i < 7; i++) {
+            if (days[i]) {
+                v.setInt(dayIds[i], "setBackgroundResource", R.drawable.irontrack_day_on);
+                v.setTextColor(dayIds[i], C_BG);
+            } else if (i == today) {
+                v.setInt(dayIds[i], "setBackgroundResource", R.drawable.irontrack_day_today);
+                v.setTextColor(dayIds[i], C_TEXT);
+            } else {
+                v.setInt(dayIds[i], "setBackgroundResource", R.drawable.irontrack_day_off);
+                v.setTextColor(dayIds[i], i > today ? 0xFF52525B : C_MUTED);
+            }
         }
         return v;
     }
 
-    // ------------------------------------------------------- 2) Racha
+    // ------------------------------------------------------- 2) Racha con la mancuerna (2x2)
 
     static RemoteViews streak(Context c) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget_streak);
@@ -210,35 +296,26 @@ public final class IronWidgetRenderer {
         JSONObject d = data(c);
         int streak = d != null ? weekStreak(d) : 0;
         int weekly = d != null ? weeklyWorkouts(d) : 0;
-        boolean[] days = d != null ? weekDays(d) : new boolean[7];
+        boolean trained = d != null && trainedThisWeek(d);
+        String mood = trained ? "happy" : streak == 0 ? "sleeping" : todayIndex() >= 3 ? "worried" : "happy";
+        JSONObject mascot = d != null ? d.optJSONObject("mascot") : null;
 
-        v.setTextViewText(R.id.streak_value, streak > 0 ? "🔥 " + streak : "0");
+        Bitmap img = image(c, "mascot_" + mood);
+        if (img != null) v.setImageViewBitmap(R.id.streak_mascot, img);
+        v.setTextViewText(R.id.streak_stage, mascot != null ? mascot.optString("name", "") : "");
+        v.setTextViewText(R.id.streak_value, String.valueOf(streak));
         v.setTextViewText(R.id.streak_label, streak == 1 ? "semana seguida" : "semanas seguidas");
-        v.setTextViewText(R.id.streak_week, weekly + (weekly == 1 ? " entreno" : " entrenos") + " esta semana");
-
-        int[] dayIds = new int[] {R.id.streak_d0, R.id.streak_d1, R.id.streak_d2, R.id.streak_d3,
-                R.id.streak_d4, R.id.streak_d5, R.id.streak_d6};
-        int today = todayIndex();
-        for (int i = 0; i < 7; i++) {
-            int bg;
-            int color;
-            if (days[i]) {
-                bg = R.drawable.irontrack_day_on;
-                color = COLOR_ON_DARK;
-            } else if (i == today) {
-                bg = R.drawable.irontrack_day_today;
-                color = 0xFFF59E0B;
-            } else {
-                bg = R.drawable.irontrack_day_off;
-                color = i > today ? 0xFF525252 : COLOR_MUTED;
-            }
-            v.setInt(dayIds[i], "setBackgroundResource", bg);
-            v.setTextColor(dayIds[i], color);
-        }
+        String week;
+        if (trained) week = weekly + (weekly == 1 ? " entreno" : " entrenos") + " esta semana";
+        else if (streak == 0) week = "Entrena para despertarla";
+        else if (todayIndex() >= 3) week = "¡Entrena esta semana!";
+        else week = "Aún no has entrenado esta semana";
+        v.setTextViewText(R.id.streak_week, week);
+        v.setTextColor(R.id.streak_week, !trained && streak > 0 && todayIndex() >= 3 ? 0xFFF27A73 : 0xFFD4D4D8);
         return v;
     }
 
-    // ------------------------------------------------------- 3) Empezar
+    // ------------------------------------------------------- 3) Empezar (2x2)
 
     static RemoteViews start(Context c) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget_start);
@@ -249,14 +326,15 @@ public final class IronWidgetRenderer {
         String sub = "Toca para entrenar";
         JSONObject d = data(c);
         if (d != null) {
-            String active = activeWorkout(d);
-            if (active != null) {
+            JSONObject act = active(d);
+            if (act != null) {
                 label = "SEGUIR";
-                sub = active;
+                sub = act.optString("title", "Entreno en curso");
+            } else if (trainedToday(d)) {
+                sub = "Hoy ya entrenaste";
             } else {
-                JSONObject routine = routineForToday(d);
+                JSONObject routine = nextRoutine(d);
                 if (routine != null) sub = routine.optString("title", "Entreno");
-                if (trainedToday(d)) sub = "Hoy ya entrenaste ✅";
             }
         }
         v.setTextViewText(R.id.start_label, label);
@@ -264,7 +342,7 @@ public final class IronWidgetRenderer {
         return v;
     }
 
-    // ------------------------------------------------- 4) Último entreno
+    // ------------------------------------------------- 4) Último entreno (4x1)
 
     static RemoteViews last(Context c) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget_last);
@@ -273,34 +351,165 @@ public final class IronWidgetRenderer {
 
         String when = "ÚLTIMO ENTRENO";
         String title = "Aún no hay entrenos";
-        String stats = "Toca para empezar";
-        String prValue = "";
-        String prName = "";
-
+        String v1 = "–";
+        String v2 = "–";
+        String v3 = "–";
         JSONObject d = data(c);
         if (d != null) {
             JSONObject last = d.optJSONObject("lastWorkout");
             long lastTime = d.optLong("lastWorkoutTime", 0);
             if (last != null && lastTime > 0) {
-                when = "ÚLTIMO ENTRENO · " + relativeDay(lastTime);
+                when = relativeDay(lastTime);
                 title = last.optString("title", "Entreno");
-                int sets = last.optInt("sets", 0);
                 int mins = last.optInt("durationMin", 0);
-                stats = fmtKg(last.optDouble("volumeKg", 0)) + " kg · " + sets + " series"
-                        + (mins > 0 ? " · " + mins + " min" : "");
-            }
-            JSONObject pr = d.optJSONObject("lastPr");
-            if (pr != null) {
-                prValue = "🏆 " + fmtKg(pr.optDouble("value", 0)) + " kg";
-                prName = pr.optString("exerciseName", "");
+                v1 = mins > 0 ? mins + "'" : "–";
+                v2 = fmtVolume(last.optDouble("volumeKg", 0));
+                v3 = String.valueOf(last.optInt("prs", 0));
             }
         }
         v.setTextViewText(R.id.last_when, when);
         v.setTextViewText(R.id.last_title, title);
-        v.setTextViewText(R.id.last_stats, stats);
-        v.setTextViewText(R.id.last_pr_value, prValue);
-        v.setTextViewText(R.id.last_pr_name, prName);
-        v.setViewVisibility(R.id.last_pr_box, prValue.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.last_v1, v1);
+        v.setTextViewText(R.id.last_v2, v2);
+        v.setTextViewText(R.id.last_v3, v3);
+        return v;
+    }
+
+    // ------------------------------------------------- 5) Calendario del mes (2x2)
+
+    static RemoteViews month(Context c) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget_month);
+        PendingIntent open = openApp(c, null, 500);
+        if (open != null) v.setOnClickPendingIntent(R.id.month_root, open);
+
+        JSONObject d = data(c);
+        Set<Long> trained = new HashSet<>();
+        if (d != null) {
+            JSONArray arr = d.optJSONArray("trainedDays");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) trained.add(startOfDay(arr.optLong(i, 0)));
+            }
+            long lastT = d.optLong("lastWorkoutTime", 0);
+            if (lastT > 0) trained.add(startOfDay(lastT));
+        }
+
+        Calendar cal = Calendar.getInstance();
+        int month = cal.get(Calendar.MONTH);
+        long todayStart = startOfDay(now());
+        cal.setTimeInMillis(todayStart);
+        cal.set(Calendar.DAY_OF_MONTH, 1);
+        long first = cal.getTimeInMillis();
+        int daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+        int lead = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7; // huecos antes del día 1 (lunes = 0)
+        int rows = (int) Math.ceil((lead + daysInMonth) / 7.0);
+
+        int cell = 34;
+        int gap = 6;
+        int w = 7 * cell + 6 * gap;
+        int h = rows * (cell - 4) + (rows - 1) * gap;
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(3f);
+        stroke.setColor(C_TEXT);
+
+        int count = 0;
+        for (int i = 0; i < rows * 7; i++) {
+            long day = startOfDay(first + (long) (i - lead) * DAY + DAY / 2);
+            boolean inMonth = i >= lead && i < lead + daysInMonth;
+            boolean done = trained.contains(day);
+            int color;
+            if (inMonth && done) {
+                color = C_ACCENT;
+                count++;
+            } else if (!inMonth && done) {
+                color = C_ACCENT_DIM;
+            } else if (inMonth && day <= todayStart) {
+                color = C_CELL;
+            } else {
+                color = C_CELL_FUTURE;
+            }
+            int col = i % 7;
+            int row = i / 7;
+            float x = col * (cell + gap);
+            float y = row * (cell - 4 + gap);
+            RectF r = new RectF(x, y, x + cell, y + cell - 4);
+            p.setColor(color);
+            canvas.drawRoundRect(r, 6f, 6f, p);
+            if (day == todayStart && !done) {
+                RectF ri = new RectF(r.left + 1.5f, r.top + 1.5f, r.right - 1.5f, r.bottom - 1.5f);
+                canvas.drawRoundRect(ri, 5f, 5f, stroke);
+            }
+        }
+        v.setImageViewBitmap(R.id.month_grid, bmp);
+        v.setTextViewText(R.id.month_name, MONTHS[month]);
+        v.setTextViewText(R.id.month_count, count + (count == 1 ? " día" : " días"));
+        return v;
+    }
+
+    // ------------------------------------------------- 6) Músculos de la semana (2x2)
+
+    static RemoteViews muscles(Context c) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget_muscles);
+        PendingIntent open = openApp(c, null, 600);
+        if (open != null) v.setOnClickPendingIntent(R.id.muscles_root, open);
+
+        JSONObject d = data(c);
+        boolean sameWeek = d != null && d.optLong("syncedAt", 0) >= startOfWeek(now());
+        Bitmap img = image(c, sameWeek ? "body_week" : "body_empty");
+        if (img != null) v.setImageViewBitmap(R.id.muscles_img, img);
+        String text;
+        if (d == null) {
+            text = "Abre la app para verlo";
+        } else if (!sameWeek) {
+            text = "Semana nueva: ¡a por ella!";
+        } else {
+            JSONObject m = d.optJSONObject("muscles");
+            String missing = m != null ? m.optString("missing", "") : "";
+            text = missing.isEmpty() ? "Todo trabajado esta semana" : "Falta: " + missing;
+        }
+        v.setTextViewText(R.id.muscles_missing, text);
+        return v;
+    }
+
+    // ------------------------------------------------- 7) Descanso / entreno en curso (4x1)
+
+    static RemoteViews rest(Context c) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.irontrack_widget_rest);
+        JSONObject d = data(c);
+        JSONObject act = d != null ? active(d) : null;
+        PendingIntent open = openApp(c, act == null ? ACTION_START : null, 700);
+        if (open != null) v.setOnClickPendingIntent(R.id.rest_root, open);
+
+        long t = now();
+        if (act == null) {
+            v.setTextViewText(R.id.rest_kicker, "ENTRENO");
+            v.setTextViewText(R.id.rest_sub, "Sin entreno en curso · toca para empezar");
+            v.setViewVisibility(R.id.rest_timer, View.GONE);
+            v.setChronometer(R.id.rest_timer, SystemClock.elapsedRealtime(), null, false);
+            return v;
+        }
+        long restEnds = act.optLong("restEndsAt", 0);
+        String next = act.optString("next", "");
+        v.setViewVisibility(R.id.rest_timer, View.VISIBLE);
+        if (restEnds > t) {
+            v.setTextViewText(R.id.rest_kicker, "DESCANSO");
+            v.setTextViewText(R.id.rest_sub, next.isEmpty() ? act.optString("title", "Entreno") : "Sigue: " + next);
+            long base = SystemClock.elapsedRealtime() + (restEnds - t);
+            v.setChronometer(R.id.rest_timer, base, null, true);
+            if (Build.VERSION.SDK_INT >= 24) v.setChronometerCountDown(R.id.rest_timer, true);
+        } else {
+            int done = act.optInt("doneSets", 0);
+            int total = act.optInt("totalSets", 0);
+            v.setTextViewText(R.id.rest_kicker, "EN CURSO");
+            v.setTextViewText(R.id.rest_sub, act.optString("title", "Entreno") + (total > 0 ? " · " + done + "/" + total + " series" : ""));
+            long startTime = act.optLong("startTime", t);
+            long base = SystemClock.elapsedRealtime() - Math.max(0, t - startTime);
+            if (Build.VERSION.SDK_INT >= 24) v.setChronometerCountDown(R.id.rest_timer, false);
+            v.setChronometer(R.id.rest_timer, base, null, true);
+        }
         return v;
     }
 
@@ -312,7 +521,7 @@ public final class IronWidgetRenderer {
     }
 
     private static String relativeDay(long t) {
-        long today = startOfDay(System.currentTimeMillis());
+        long today = startOfDay(now());
         long day = startOfDay(t);
         long diff = Math.round((today - day) / (double) DAY);
         if (diff <= 0) return "HOY";
@@ -340,6 +549,12 @@ public final class IronWidgetRenderer {
         int daysSinceMonday = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7;
         c.add(Calendar.DAY_OF_MONTH, -daysSinceMonday);
         return c.getTimeInMillis();
+    }
+
+    /** 12340 kg → "12,3 t"; 850 → "850 kg" */
+    static String fmtVolume(double kg) {
+        if (kg >= 10000) return String.valueOf(Math.round(kg / 100) / 10.0).replace('.', ',') + " t";
+        return fmtKg(kg) + " kg";
     }
 
     /** 82.5 → "82,5"; 12340 → "12.340" */

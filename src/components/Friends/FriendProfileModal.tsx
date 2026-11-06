@@ -6,6 +6,8 @@ import { SharedRoutine } from '../../utils/friendsApi';
 import { buildPublicStats, FriendProfile, friendsApi, FriendsError, PublicUser, timeAgo } from '../../utils/friendsApi';
 import { ExerciseRank, rankValueText } from '../../utils/exerciseRanks';
 import { Avatar, ErrorBox, FeedCard, OverallChip, TIER_TEXT, tierShort } from './shared';
+import { MascotArt } from '../Mascot/Mascot';
+import { friendMascot } from '../../utils/mascot';
 import { KindChip } from '../Ranks/AllExerciseRanks';
 
 interface Props {
@@ -164,6 +166,20 @@ export const FriendProfileModal: React.FC<Props> = ({ friend, onClose, onChallen
               {friend.summary?.lastWorkoutAt ? ` · entrenó ${timeAgo(friend.summary.lastWorkoutAt)}` : ''}
             </p>
           </div>
+          {(() => {
+            const fm = friendMascot((profile || friend).summary?.streakWeeks, friend.last_workout_at);
+            return (
+              <div className="flex items-center gap-2 pr-3 rounded-2xl bg-neutral-900">
+                <MascotArt stage={fm.stage} mood={fm.mood} size={52} label={`Su mancuerna: ${fm.name}`} />
+                <span className="text-left">
+                  <span className="block text-[13px] font-semibold text-white">{fm.name}</span>
+                  <span className="block text-xs text-neutral-500">
+                    {fm.streak} {fm.streak === 1 ? 'semana seguida' : 'semanas seguidas'}
+                  </span>
+                </span>
+              </div>
+            );
+          })()}
           <button
             onClick={() => onChallenge(friend)}
             className="h-11 px-6 rounded-xl bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center gap-2"

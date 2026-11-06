@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, Copy, Check, Loader2, RefreshCw, Swords, UserPlus, Users, Activity } from 'lucide-react';
 import { EmptyState, Segmented, Sheet, SkeletonRows, Chips } from '../ui/Sheet';
+import { MascotArt } from '../Mascot/Mascot';
+import { friendMascot } from '../../utils/mascot';
 import { CompetitionView } from '../Competition/CompetitionView';
 import { competitionService } from '../../utils/competitionService';
 import {
@@ -356,6 +358,10 @@ export const FriendsView: React.FC<Props> = ({ onOpenAccount, onDataChanged, sta
                           </span>
                         </span>
                       </button>
+                      {(() => {
+                        const fm = friendMascot(f.summary?.streakWeeks, f.last_workout_at);
+                        return <MascotArt stage={fm.stage} mood={fm.mood} size={34} label={`${fm.name}, ${fm.streak} semanas`} />;
+                      })()}
                       <button
                         onClick={() => challenge(f)}
                         disabled={!!busyId}
@@ -522,7 +528,7 @@ const Leaderboard: React.FC<{
     }
     if (board === 'streak') {
       const n = s.streakWeeks || 0;
-      return { v: n, label: `${n}`, sub: n === 1 ? 'semana' : 'semanas' };
+      return { v: n, label: `${n}`, sub: `${n === 1 ? 'semana' : 'semanas'} · ${friendMascot(n, null).name}` };
     }
     const r = s.base?.[board];
     if (!r || typeof r.score !== 'number') return null;

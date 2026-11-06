@@ -101,6 +101,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     }
     if (t) notificationService.scheduleRestEnd(t.endsAt);
     else notificationService.cancelRestEnd();
+    widgetBridge.syncWidgetDataSoon();
   };
 
   const startRest = (seconds: number) => {
@@ -162,6 +163,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     const updated = { ...raw, exercises: cleanSupersets(raw.exercises) };
     setWorkout(updated);
     storage.saveActiveWorkout(updated);
+    widgetBridge.syncWidgetDataSoon();
   };
 
   // Sugerencias de sobrecarga progresiva (se calculan solo cuando cambia el ejercicio/polea/rango)

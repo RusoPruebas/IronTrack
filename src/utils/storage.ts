@@ -16,7 +16,16 @@ const KEYS = {
   USER_PROFILE: 'irontrack_user_profile',
   CABLES: 'irontrack_cables',
   CABLE_PRS: 'irontrack_cable_prs',
+  DELETED: 'irontrack_deleted',
+  ROUTINES_ORDER_AT: 'irontrack_routines_order_at',
 };
+
+/** Lo borrado se recuerda (id → cuándo) para que otro móvil no lo vuelva a traer al sincronizar */
+export interface Tombstones {
+  routines: Record<string, number>;
+  workouts: Record<string, number>;
+  exercises: Record<string, number>;
+}
 
 // Clave de récord: por ejercicio, y además por polea si se ha elegido una
 export const prKeyFor = (exerciseId: string, cableId?: string) =>
@@ -103,6 +112,7 @@ export class StorageService {
       const custom: Exercise[] = JSON.parse(customStr);
       const updated = custom.filter(e => e.id !== id);
       localStorage.setItem(KEYS.CUSTOM_EXERCISES, JSON.stringify(updated));
+      this.markDeleted('exercises', id);
     } catch (e) {
       console.error('Error deleting custom exercise', e);
     }
@@ -125,6 +135,7 @@ export class StorageService {
 
   saveRoutine(routine: RoutineTemplate): void {
     try {
+      routine = { ...routine, updatedAt: Date.now() };
       const routines = this.getRoutines();
       const existingIdx = routines.findIndex(r => r.id === routine.id);
       let updated: RoutineTemplate[];
@@ -142,6 +153,16 @@ export class StorageService {
 
   saveRoutines(routines: RoutineTemplate[]): void {
     try {
+      // Marca como editadas las que cambian y apunta si cambia el orden
+      const prev = this.getRoutines();
+      const prevById = new Map(prev.map((r) => [r.id, JSON.stringify({ ...r, updatedAt: 0 })]));
+      const now = Date.now();
+      routines = routines.map((r) =>
+        prevById.get(r.id) === JSON.stringify({ ...r, updatedAt: 0 }) ? r : { ...r, updatedAt: now }
+      );
+      if (prev.map((r) => r.id).join('|') !== routines.map((r) => r.id).join('|')) {
+        localStorage.setItem(KEYS.ROUTINES_ORDER_AT, String(now));
+      }
       localStorage.setItem(KEYS.ROUTINES, JSON.stringify(routines));
     } catch (e) {
       console.error('Error saving routines', e);
@@ -153,6 +174,7 @@ export class StorageService {
       const routines = this.getRoutines();
       const updated = routines.filter(r => r.id !== id);
       localStorage.setItem(KEYS.ROUTINES, JSON.stringify(updated));
+      this.markDeleted('routines', id);
     } catch (e) {
       console.error('Error deleting routine', e);
     }
@@ -251,6 +273,8 @@ export class StorageService {
       const history = this.getWorkoutHistory();
       const updated = history.filter(w => w.id !== id);
       localStorage.setItem(KEYS.WORKOUT_HISTORY, JSON.stringify(updated));
+      this.markDeleted('workouts', id);
+      this.rebuildPersonalRecords();
     } catch (e) {
       console.error('Error deleting workout', e);
     }
@@ -534,9 +558,41 @@ export class StorageService {
 
   saveUserProfile(profile: UserProfile): void {
     try {
-      localStorage.setItem(KEYS.USER_PROFILE, JSON.stringify(profile));
+      localStorage.setItem(KEYS.USER_PROFILE, JSON.stringify({ ...profile, updatedAt: Date.now() }));
     } catch (e) {
       console.error('Error saving user profile', e);
+    }
+  }
+
+  // ---------- Sincronización ----------
+  getTombstones(): Tombstones {
+    try {
+      const t = JSON.parse(localStorage.getItem(KEYS.DELETED) || '{}');
+      return { routines: t.routines || {}, workouts: t.workouts || {}, exercises: t.exercises || {} };
+    } catch {
+      return { routines: {}, workouts: {}, exercises: {} };
+    }
+  }
+
+  private markDeleted(kind: keyof Tombstones, id: string) {
+    try {
+      const t = this.getTombstones();
+      t[kind][id] = Date.now();
+      localStorage.setItem(KEYS.DELETED, JSON.stringify(t));
+    } catch {
+      /* nada */
+    }
+  }
+
+  /** Recalcula los récords desde todo el historial (tras sincronizar o borrar un entreno) */
+  rebuildPersonalRecords(): void {
+    try {
+      const history = [...this.getWorkoutHistory()].sort((a, b) => (a.endTime || a.startTime) - (b.endTime || b.startTime));
+      localStorage.setItem(KEYS.PERSONAL_RECORDS, '{}');
+      localStorage.setItem(KEYS.CABLE_PRS, '{}');
+      history.forEach((w) => this.updatePersonalRecordsFromWorkout(w));
+    } catch (e) {
+      console.error('Error recalculando récords', e);
     }
   }
 
@@ -553,6 +609,8 @@ export class StorageService {
       userProfile: localStorage.getItem(KEYS.USER_PROFILE),
       cables: localStorage.getItem(KEYS.CABLES),
       cablePersonalRecords: localStorage.getItem(KEYS.CABLE_PRS),
+      deleted: localStorage.getItem(KEYS.DELETED),
+      routinesOrderAt: localStorage.getItem(KEYS.ROUTINES_ORDER_AT),
     };
     return JSON.stringify(data, null, 2);
   }
@@ -568,6 +626,8 @@ export class StorageService {
       if (parsed.userProfile) localStorage.setItem(KEYS.USER_PROFILE, parsed.userProfile);
       if (parsed.cables) localStorage.setItem(KEYS.CABLES, parsed.cables);
       if (parsed.cablePersonalRecords) localStorage.setItem(KEYS.CABLE_PRS, parsed.cablePersonalRecords);
+      if (parsed.deleted) localStorage.setItem(KEYS.DELETED, parsed.deleted);
+      if (parsed.routinesOrderAt) localStorage.setItem(KEYS.ROUTINES_ORDER_AT, parsed.routinesOrderAt);
       return true;
     } catch {
       return false;

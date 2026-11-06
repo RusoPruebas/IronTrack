@@ -1,6 +1,7 @@
 import { CompletedWorkout, RoutineTemplate } from '../types/gym';
 import { supabase } from './supabaseClient';
 import { storage } from './storage';
+import { contentKey, mergeBackups } from './cloudSync';
 import { computeExerciseRanks, ExerciseRank, overallRank, OverallRank } from './exerciseRanks';
 import { calculateUserXP, LIFT_BENCHMARKS } from './ranks';
 import { startOfWeek, weeklyStreak } from './stats';
@@ -313,6 +314,8 @@ function exportForBackup(): string {
   return storage.exportAllData();
 }
 
+const syncListeners = new Set<() => void>();
+
 // ---------- API ----------
 
 export const friendsApi = {
@@ -480,29 +483,50 @@ export const friendsApi = {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   },
 
-  async backupNow(): Promise<{ updated_at: string; bytes: number }> {
-    const data = exportForBackup();
-    const res = await rpc<{ updated_at: string; bytes: number }>('backup_put', { p_token: token(), p_data: data });
-    localStorage.setItem(BACKUP_META_KEY, JSON.stringify({ hash: hashString(data), at: Date.now() }));
+  /**
+   * Sincroniza con la nube: une lo de este móvil con lo que haya en la copia
+   * (de otro móvil con la misma cuenta) y sube el resultado.
+   * Devuelve changedLocal = true si han llegado datos nuevos a este móvil.
+   */
+  async syncNow(): Promise<{ changedLocal: boolean; updated_at?: string; bytes?: number }> {
+    const cloud = await this.getBackup().catch((e) => {
+      throw e;
+    });
+    const localData = exportForBackup();
+    let finalData = localData;
+    let changedLocal = false;
+    if (cloud?.data) {
+      const merged = mergeBackups(localData, cloud.data);
+      if (contentKey(merged) !== contentKey(localData)) {
+        if (!storage.importAllData(merged)) throw new FriendsError('No se ha podido unir la copia de la nube.');
+        storage.rebuildPersonalRecords();
+        changedLocal = true;
+      }
+      finalData = exportForBackup();
+      if (contentKey(finalData) === contentKey(cloud.data)) {
+        localStorage.setItem(BACKUP_META_KEY, JSON.stringify({ hash: hashString(finalData), at: Date.now() }));
+        return { changedLocal, updated_at: cloud.updated_at, bytes: cloud.bytes };
+      }
+    }
+    const res = await rpc<{ updated_at: string; bytes: number }>('backup_put', { p_token: token(), p_data: finalData });
+    localStorage.setItem(BACKUP_META_KEY, JSON.stringify({ hash: hashString(finalData), at: Date.now() }));
     const acc = readAccount();
     if (acc) writeAccount({ ...acc, user: { ...acc.user, backup_updated_at: res.updated_at, backup_bytes: res.bytes } });
-    return res;
+    return { changedLocal, ...res };
   },
 
-  /** Copia automática: solo si hay cambios desde la última */
+  /** "Guardar ahora": también une con la nube, para no pisar lo de otro móvil */
+  async backupNow(): Promise<{ updated_at: string; bytes: number; changedLocal: boolean }> {
+    const r = await this.syncNow();
+    return { updated_at: r.updated_at || new Date().toISOString(), bytes: r.bytes || 0, changedLocal: r.changedLocal };
+  },
+
+  /** Sincronización automática (si está activada en Cuenta) */
   async autoBackupIfNeeded(): Promise<boolean> {
     if (!readAccount() || !this.getCloudSettings().autoBackup) return false;
     if (storage.getWorkoutHistory().length === 0 && storage.getRoutines().length === 0) return false;
-    const data = exportForBackup();
-    let meta: { hash?: string } = {};
-    try {
-      meta = JSON.parse(localStorage.getItem(BACKUP_META_KEY) || '{}');
-    } catch {
-      /* nada */
-    }
-    if (meta.hash === hashString(data)) return false;
-    await this.backupNow();
-    return true;
+    const r = await this.syncNow();
+    return r.changedLocal;
   },
 
   async getBackup(): Promise<{ data: string; updated_at: string; bytes: number } | null> {
@@ -518,19 +542,31 @@ export const friendsApi = {
     return true;
   },
 
-  /** Lo que se hace al abrir la app y al terminar un entreno. Nunca lanza errores. */
-  async backgroundSync(): Promise<void> {
-    if (!readAccount()) return;
+  /**
+   * Lo que se hace al abrir la app, al volver a ella y al terminar un entreno. Nunca lanza errores.
+   * Devuelve true si han llegado datos de otro móvil (hay que refrescar las pantallas).
+   */
+  async backgroundSync(): Promise<boolean> {
+    if (!readAccount()) return false;
+    let changed = false;
+    try {
+      changed = await this.autoBackupIfNeeded();
+    } catch (e) {
+      console.warn('Sincronización:', e);
+    }
     try {
       await this.syncStats();
     } catch (e) {
       console.warn('Sync amigos:', e);
     }
-    try {
-      await this.autoBackupIfNeeded();
-    } catch (e) {
-      console.warn('Copia en la nube:', e);
-    }
+    if (changed) syncListeners.forEach((fn) => fn());
+    return changed;
+  },
+
+  /** Avisa cuando llegan datos nuevos de otro móvil */
+  onRemoteChange(fn: () => void): () => void {
+    syncListeners.add(fn);
+    return () => syncListeners.delete(fn);
   },
 };
 

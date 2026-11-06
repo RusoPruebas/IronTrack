@@ -202,7 +202,7 @@ export const ToolsView: React.FC = () => {
                 <div className="w-8 h-12 bg-neutral-700 rounded-l-md border-r-2 border-neutral-600 flex items-center justify-center shrink-0">
                   <span className="text-[9px] font-mono text-neutral-300 font-bold -rotate-90">BARRA</span>
                 </div>
-                <div className="relative flex items-center min-w-[200px] h-6 bg-gradient-to-r from-neutral-600 to-neutral-500 rounded-r-sm pr-4">
+                <div className="relative flex items-center min-w-[200px] h-6 bg-neutral-600 rounded-r-sm pr-4">
                   <div className="flex items-center -space-x-1 pl-1">
                     {plateResult.platesPerSide.length === 0 ? (
                       <span className="text-xs text-neutral-500 italic pl-3">Solo barra vacía</span>
@@ -298,7 +298,7 @@ export const ToolsView: React.FC = () => {
             </div>
 
             {/* Big 1RM Card */}
-            <div className="p-4 bg-gradient-to-br from-amber-500/10 via-neutral-950 to-neutral-950 border border-amber-500/30 rounded-2xl text-center space-y-1">
+            <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-center space-y-1">
               <span className="text-xs text-amber-400 font-semibold uppercase tracking-wider">
                 1RM Teórico Promedio
               </span>

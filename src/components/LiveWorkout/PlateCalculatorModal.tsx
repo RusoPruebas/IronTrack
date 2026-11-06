@@ -141,7 +141,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                 <span className="text-[9px] font-mono text-neutral-300 font-bold -rotate-90">BARRA</span>
               </div>
               {/* Sleeve shaft */}
-              <div className="relative flex items-center min-w-[200px] h-6 bg-gradient-to-r from-neutral-600 to-neutral-500 rounded-r-sm pr-4">
+              <div className="relative flex items-center min-w-[200px] h-6 bg-neutral-600 rounded-r-sm pr-4">
                 {/* Discs stacked from inside to outside */}
                 <div className="flex items-center -space-x-1 pl-1">
                   {result.platesPerSide.length === 0 ? (

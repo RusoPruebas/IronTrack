@@ -1,11 +1,15 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { storage } from './storage';
 import { RoutineTemplate } from '../types/gym';
-import { weeklyStreak, prTimeline, startOfWeek } from './stats';
+import { weeklyStreak, prTimeline, startOfWeek, muscleLoad, MUSCLE_LABELS } from './stats';
+import { getMascot } from './mascot';
+import { mascotSvg } from '../components/Mascot/mascotSvg';
+import { bodyViewSvg, levelForSets } from '../components/MuscleMap/bodyMapData';
+import { MuscleGroup } from '../types/gym';
 
 // Puente con el widget nativo de Android (IronWidgetPlugin.java en el proyecto android/)
 interface IronWidgetPlugin {
-  update(options: { data: string }): Promise<void>;
+  update(options: { data: string; images?: Record<string, string> }): Promise<void>;
   consumeAction(): Promise<{ action?: string }>;
   addListener(event: 'widgetAction', cb: (data: { action?: string }) => void): Promise<{ remove: () => void }>;
   saveFile(options: { name: string; data: string; mode: 'downloads' | 'share'; mimeType?: string }): Promise<{
@@ -16,8 +20,8 @@ interface IronWidgetPlugin {
 const IronWidget = registerPlugin<IronWidgetPlugin>('IronWidget');
 
 /** Guarda un archivo de texto desde el APK: en Descargas o con el menú de compartir */
-export function saveTextFile(name: string, data: string, mode: 'downloads' | 'share') {
-  return IronWidget.saveFile({ name, data, mode, mimeType: 'application/json' });
+export function saveTextFile(name: string, data: string, mode: 'downloads' | 'share', mimeType = 'application/json') {
+  return IronWidget.saveFile({ name, data, mode, mimeType });
 }
 
 /**
@@ -66,6 +70,7 @@ export interface WidgetPayload {
     volumeKg: number;
     sets: number;
     durationMin?: number;
+    prs?: number;
   } | null;
   weekDays?: boolean[]; // días entrenados esta semana (lunes = 0)
   activeWorkoutTitle?: string | null; // entreno en curso
@@ -75,6 +80,39 @@ export interface WidgetPayload {
   lastWorkoutTime?: number; // ms del último entreno
   weekStreak?: number; // semanas seguidas entrenando
   weekRoutines?: (WidgetRoutine | null)[]; // rutina sugerida de lunes (0) a domingo (6)
+  // 2.2
+  nextRoutine?: (WidgetRoutine & { minutes: number }) | null; // la misma que «Hoy toca» en la app
+  trainedDays?: number[]; // días entrenados (inicio del día, ms) de las últimas 10 semanas
+  active?: {
+    title: string;
+    startTime: number;
+    doneSets: number;
+    totalSets: number;
+    next?: string;
+    restEndsAt?: number;
+  } | null;
+  mascot?: { stage: number; name: string };
+  muscles?: { missing: string };
+}
+
+const IMG_KEY = 'irontrack_widget_img_key';
+
+/** Convierte un SVG en PNG (base64) con un canvas */
+function svgToPng(svg: string, w: number, h: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('sin canvas'));
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('svg'));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
 }
 
 export class WidgetBridgeService {
@@ -128,10 +166,79 @@ export class WidgetBridgeService {
         volumeKg: last.totalVolumeKg || 0,
         sets: last.totalSets || 0,
         durationMin: Math.round((last.durationSeconds || 0) / 60),
+        prs: last.personalRecords?.length || 0,
       };
     }
 
+    // «Hoy toca»: la siguiente a la última rutina hecha (igual que en la app)
+    const usable = routines.filter((r) => r.exercises.length > 0);
+    let next: RoutineTemplate | null = null;
+    if (usable.length) {
+      const lastDone = history.find((w) => w.routineSourceId && usable.some((r) => r.id === w.routineSourceId));
+      const i = lastDone ? usable.findIndex((r) => r.id === lastDone.routineSourceId) : -1;
+      next = usable[(i + 1) % usable.length];
+    }
+    const nextRoutine = next
+      ? (() => {
+          const base = buildRoutine(routines.indexOf(next!))!;
+          const minutes = Math.max(5, Math.round(next!.exercises.reduce((t, e) => t + (e.targetSets || 3) * (45 + (e.restSeconds ?? 90)), 0) / 60 / 5) * 5);
+          return { ...base, minutes };
+        })()
+      : null;
+
+    // Días entrenados (para el calendario del mes)
+    const from = Date.now() - 70 * 86400000;
+    const trainedDays = Array.from(
+      new Set(
+        history
+          .filter((w) => (w.endTime || w.startTime) >= from)
+          .map((w) => {
+            const d = new Date(w.endTime || w.startTime);
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+          })
+      )
+    );
+
+    // Entreno en curso y descanso
+    const aw = storage.getActiveWorkout();
+    let active: WidgetPayload['active'] = null;
+    if (aw) {
+      const all = aw.exercises.flatMap((e) => e.sets.map((st) => ({ e, st })));
+      const pending = all.find((x) => !x.st.completed);
+      let restEndsAt: number | undefined;
+      try {
+        const r = JSON.parse(localStorage.getItem('irontrack_rest_timer') || 'null');
+        if (r?.endsAt > Date.now()) restEndsAt = r.endsAt;
+      } catch {
+        /* nada */
+      }
+      active = {
+        title: aw.title || 'Entreno',
+        startTime: aw.startTime,
+        doneSets: all.filter((x) => x.st.completed).length,
+        totalSets: all.length,
+        next: pending ? `${pending.e.exercise.name} · ${pending.st.weight || 0} × ${pending.st.reps || 0}` : undefined,
+        restEndsAt,
+      };
+    }
+
+    // Mancuerna y músculos que faltan esta semana
+    const m = getMascot(history);
+    const load = muscleLoad(history, 'week');
+    const missing = (Object.keys(MUSCLE_LABELS) as MuscleGroup[])
+      .map((k) => ({ k, n: load.sets[k] || 0 }))
+      .filter((x) => x.n < 10)
+      .sort((a, b) => a.n - b.n)
+      .slice(0, 2)
+      .map((x) => (MUSCLE_LABELS[x.k] || x.k).toLowerCase())
+      .join(', ');
+
     return {
+      nextRoutine,
+      trainedDays,
+      active,
+      mascot: { stage: m.stage, name: m.name },
+      muscles: { missing },
       lastUpdated: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
       hasTrainedToday,
       streakDays,
@@ -176,14 +283,64 @@ export class WidgetBridgeService {
 
       // En el APK: mandar los datos al widget de la pantalla de inicio
       if (Capacitor.isNativePlatform()) {
-        IronWidget.update({ data: JSON.stringify(payload) }).catch(() => {
-          // APK antiguo sin el widget instalado: no pasa nada
-        });
+        const data = JSON.stringify(payload);
+        this.widgetImages()
+          .catch(() => undefined)
+          .then((images) => IronWidget.update(images ? { data, images } : { data }))
+          .then(() => {
+            if (this.pendingImagesKey) localStorage.setItem(IMG_KEY, this.pendingImagesKey);
+          })
+          .catch(() => {
+            // APK antiguo sin el widget instalado: no pasa nada
+          });
       }
     } catch (e) {
       console.warn('Error syncing widget data:', e);
     }
     return payload;
+  }
+
+  private soonTimer: number | null = null;
+  private pendingImagesKey: string | null = null;
+
+  /** Para cambios seguidos (series, descanso): actualiza el widget como mucho cada 1,5 s */
+  syncWidgetDataSoon() {
+    if (this.soonTimer) window.clearTimeout(this.soonTimer);
+    this.soonTimer = window.setTimeout(() => {
+      this.soonTimer = null;
+      this.syncWidgetData();
+    }, 1500);
+  }
+
+  /**
+   * Imágenes para los widgets (mancuerna con sus 3 ánimos y mapa muscular de la semana).
+   * Solo se dibujan de nuevo si han cambiado.
+   */
+  private async widgetImages(): Promise<Record<string, string> | null> {
+    const history = storage.getWorkoutHistory();
+    const m = getMascot(history);
+    const load = muscleLoad(history, 'week');
+    const levels: Partial<Record<MuscleGroup, number>> = {};
+    (Object.keys(MUSCLE_LABELS) as MuscleGroup[]).forEach((k) => (levels[k] = levelForSets(load.sets[k] || 0)));
+    const key = `v1|${m.stage}|${JSON.stringify(levels)}`;
+    if (localStorage.getItem(IMG_KEY) === key) {
+      this.pendingImagesKey = null;
+      return null;
+    }
+    const body = (lv: Partial<Record<MuscleGroup, number>>) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 424" width="420" height="424">${bodyViewSvg('front', lv)}${bodyViewSvg('back', lv).replace(
+        '<svg ',
+        '<svg x="220" '
+      )}</svg>`;
+    const images: Record<string, string> = {
+      mascot_happy: await svgToPng(mascotSvg(m.stage, 'happy', 240), 240, 240),
+      mascot_worried: await svgToPng(mascotSvg(m.stage, 'worried', 240), 240, 240),
+      mascot_sleeping: await svgToPng(mascotSvg(m.stage, 'sleeping', 240), 240, 240),
+      body_week: await svgToPng(body(levels), 315, 318),
+      body_empty: await svgToPng(body({}), 315, 318),
+    };
+    this.pendingImagesKey = key;
+    return images;
   }
 
   // Get cached widget payload

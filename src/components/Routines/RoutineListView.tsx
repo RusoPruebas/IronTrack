@@ -9,6 +9,8 @@ import { MUSCLE_LABELS } from '../../utils/stats';
 import { Chips, EmptyState } from '../ui/Sheet';
 import { moveItem, useDragReorder } from '../../utils/useDragReorder';
 import { haptics } from '../../utils/haptics';
+import { ReviewExportModal } from '../More/ReviewExportModal';
+import { MascotCard } from '../Mascot/Mascot';
 
 interface RoutineListViewProps {
   onStartWorkout: (workout: ActiveWorkout) => void;
@@ -30,6 +32,7 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
   const [editingRoutine, setEditingRoutine] = useState<RoutineTemplate | null>(null);
   const [viewingRoutine, setViewingRoutine] = useState<RoutineTemplate | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [reviewFor, setReviewFor] = useState<string | null>(null);
 
   const allExercises = useMemo(() => storage.getExercises(), []);
   const history = useMemo(() => storage.getWorkoutHistory(), []);
@@ -190,6 +193,7 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
             {trainedThisWeek === 1 ? 'entreno' : 'entrenos'}
           </span>
         </div>
+        <MascotCard history={history} />
         <div className="grid grid-cols-7 gap-1.5">
           {week.map((d, i) => (
             <div key={i} className="flex flex-col items-center gap-1.5">
@@ -292,8 +296,11 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
           onEdit={(r) => openEditor(r)}
           onDuplicate={handleDuplicateRoutine}
           onDelete={handleDeleteRoutine}
+          onReview={(r) => setReviewFor(r.id)}
         />
       )}
+
+      {reviewFor && <ReviewExportModal routineId={reviewFor} onClose={() => setReviewFor(null)} />}
 
       {isEditorOpen && (
         <RoutineEditorModal

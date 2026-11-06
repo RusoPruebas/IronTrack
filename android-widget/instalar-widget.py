@@ -117,6 +117,9 @@ def main():
         ("IronStreakWidgetProvider", "IronTrack · Racha", "irontrack_widget_streak_info"),
         ("IronStartWidgetProvider", "IronTrack · Empezar", "irontrack_widget_start_info"),
         ("IronLastWidgetProvider", "IronTrack · Último entreno", "irontrack_widget_last_info"),
+        ("IronMonthWidgetProvider", "IronTrack · Calendario del mes", "irontrack_widget_month_info"),
+        ("IronMusclesWidgetProvider", "IronTrack · Músculos de la semana", "irontrack_widget_muscles_info"),
+        ("IronRestWidgetProvider", "IronTrack · Descanso", "irontrack_widget_rest_info"),
     ]
     if "</application>" not in manifest:
         fail("AndroidManifest.xml no tiene </application>.")
@@ -145,6 +148,12 @@ def main():
         manifest = manifest[:idx].rstrip(" ") + receiver + "    " + manifest[idx:]
         changed = True
         print(f"✅ AndroidManifest.xml: widget «{label}»")
+    # Permiso de vibración (vibrar al marcar series, récords...)
+    if "android.permission.VIBRATE" not in manifest:
+        idx = manifest.index("<application")
+        manifest = manifest[:idx] + '<uses-permission android:name="android.permission.VIBRATE" />\n    ' + manifest[idx:]
+        changed = True
+        print("✅ AndroidManifest.xml: permiso de vibración")
     if changed:
         write(manifest_path, manifest, backup=True)
     else:

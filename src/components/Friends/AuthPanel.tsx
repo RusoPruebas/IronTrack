@@ -64,9 +64,16 @@ export const AuthPanel: React.FC<Props> = ({ onLoggedIn, onOpenLiveDuel }) => {
         return;
       }
       const me = await friendsApi.login(username, password);
+      // Móvil vacío: se cargan directamente tus datos de la nube (luego se mantienen sincronizados)
       if (storage.getWorkoutHistory().length === 0) {
         const fresh = await friendsApi.refreshMe().catch(() => null);
         if (fresh?.backup_updated_at) {
+          const ok = await friendsApi.restoreBackup().then(() => true).catch(() => false);
+          if (ok) {
+            storage.rebuildPersonalRecords();
+            onLoggedIn(fresh, { isNew: false, restored: true });
+            return;
+          }
           setRestoreStep({ me: fresh, at: fresh.backup_updated_at });
           return;
         }

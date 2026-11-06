@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Segmented } from '../ui/Sheet';
 import { storage } from '../../utils/storage';
 import { MuscleGroup } from '../../types/gym';
-import { MuscleMap } from '../MuscleMap/MuscleMap';
+import { BodyMap } from '../MuscleMap/BodyMap';
 import { calculateUserXP, evaluateAchievements } from '../../utils/ranks';
 import { ProgressCharts } from './ProgressCharts';
 import { RanksView } from '../Ranks/RanksView';
@@ -178,18 +178,7 @@ const StatsView: React.FC<{ subTabs: React.ReactNode }> = ({ subTabs }) => {
 
       <ProgressCharts history={history} />
 
-      {/* Mapa muscular */}
-      <section className="bg-neutral-900 rounded-2xl p-4 space-y-3">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[17px] font-semibold text-white">Músculos trabajados</h2>
-          <span className="text-xs text-neutral-500">
-            <span className="font-mono text-neutral-300">{totalLoggedSets}</span> series
-          </span>
-        </div>
-        <div className="flex justify-center">
-          <MuscleMap mode="heatmap" muscleVolumes={preciseMuscleVolumes} size="md" interactive={true} showLegend={true} showToggle={true} />
-        </div>
-      </section>
+      <BodyMap history={history} />
 
       {/* Récords */}
       <section className="space-y-2">

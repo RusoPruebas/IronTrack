@@ -123,14 +123,14 @@ export const RanksView: React.FC = () => {
   return (
     <div className="space-y-6 pb-24 animate-screen">
       {/* Top Banner: Level & Rank Progression */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-neutral-900 via-neutral-900 to-amber-950/40 border border-amber-500/30 rounded-2xl p-5 sm:p-6 shadow-2xl">
+      <div className="relative overflow-hidden bg-neutral-900 border border-amber-500/30 rounded-2xl p-5 sm:p-6 shadow-2xl">
         <div className="absolute top-0 right-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
           {/* Level & User Title */}
           <div className="flex items-center gap-4">
             <div className="relative">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-neutral-950 flex flex-col items-center justify-center font-bold border-2 border-amber-300">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-400 text-neutral-950 flex flex-col items-center justify-center font-bold border-2 border-amber-300">
                 <span className="text-[10px] sm:text-xs uppercase font-mono tracking-wider opacity-80">Nivel</span>
                 <span className="text-2xl sm:text-3xl leading-none">{xpDetails.level}</span>
               </div>
@@ -176,7 +176,7 @@ export const RanksView: React.FC = () => {
           </div>
           <div className="w-full bg-neutral-950 h-3 rounded-full overflow-hidden p-0.5 border border-neutral-800">
             <div
-              className="h-full bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 rounded-full transition-all duration-500"
+              className="h-full bg-amber-500 rounded-full transition-all duration-500"
               style={{ width: `${xpDetails.levelProgressPercent}%` }}
             />
           </div>

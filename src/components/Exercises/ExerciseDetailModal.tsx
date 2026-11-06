@@ -135,7 +135,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
             <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
               {/* Strength Rank Card if applicable */}
               {rankResult && (
-                <div className={`p-4 bg-gradient-to-r ${rankResult.color} border rounded-2xl flex items-center justify-between`}>
+                <div className={`p-4 bg-neutral-900 ${rankResult.color.split(' ').filter((c) => c.startsWith('border-')).join(' ')} border rounded-2xl flex items-center justify-between`}>
                   <div className="space-y-1">
                     <span className="text-[10px] uppercase font-mono tracking-wider text-neutral-400">
                       Rango de Fuerza del Ejercicio

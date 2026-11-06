@@ -1,51 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget "Empezar entreno" (2x1): abre la app empezando la rutina de hoy -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/start_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/irontrack_start_bg"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingLeft="12dp"
-    android:paddingRight="12dp">
-
-    <TextView
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:background="@drawable/irontrack_play_bg"
-        android:gravity="center"
-        android:paddingLeft="2dp"
-        android:text="▶"
-        android:textColor="#F59E0B"
-        android:textSize="15sp" />
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="10dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/start_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="EMPEZAR"
-            android:textColor="#171717"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/start_sub"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Torso A"
-            android:textColor="#5C3D06"
-            android:textSize="12sp" />
-    </LinearLayout>
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:gravity="bottom"
+    android:background="@drawable/irontrack_start_bg">
+    <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/irontrack_ic_dumbbell" android:contentDescription="" />
+    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+    <TextView android:id="@+id/start_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="EMPEZAR" android:textSize="22sp" android:textStyle="bold" android:textColor="#0B0B0C" />
+    <TextView android:id="@+id/start_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Toca para entrenar" android:singleLine="true" android:ellipsize="end" android:textSize="12sp" android:textStyle="bold" android:textColor="#5C3A0E" />
 </LinearLayout>

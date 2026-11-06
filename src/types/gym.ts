@@ -44,6 +44,8 @@ export interface Exercise {
 export type Gender = 'male' | 'female';
 
 export interface UserProfile {
+  /** Última modificación (para sincronizar entre móviles) */
+  updatedAt?: number;
   bodyWeight: number; // in kg (default: 75)
   gender: Gender;
   heightCm?: number;
@@ -136,6 +138,8 @@ export interface CompletedWorkout {
 export interface RoutineTemplate {
   id: string;
   title: string;
+  /** Última modificación (para sincronizar entre móviles) */
+  updatedAt?: number;
   description?: string;
   folder?: string;
   exercises: {
