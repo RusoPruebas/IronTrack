@@ -2,8 +2,9 @@ WIDGETS E ICONO DE IRONTRACK PARA ANDROID
 =========================================
 
 Incluye:
-  - 4 widgets: Hoy toca (4x2), Racha semanal (2x2), Botón Empezar (2x1)
-    y Último entreno + récord (4x1).
+  - 7 widgets: Hoy toca, Racha (con la mancuerna), Músculos de la semana,
+    Calendario del mes, Descanso, Último entreno + récord y Botón Empezar.
+  - Barras del sistema en negro y permiso de vibración.
   - El icono nuevo de la app (también el icono temático de Android 13+).
   - La pantalla de carga con el logo.
 
