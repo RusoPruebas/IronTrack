@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Play, Plus, Dumbbell, Zap } from 'lucide-react';
+import { Play, Plus, Dumbbell, Zap, CalendarDays, Check } from 'lucide-react';
 import { RoutineTemplate, ActiveWorkout, WorkoutExercise } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { RoutineEditorModal } from './RoutineEditorModal';
@@ -11,20 +11,16 @@ import { moveItem, useDragReorder } from '../../utils/useDragReorder';
 import { haptics } from '../../utils/haptics';
 import { ReviewExportModal } from '../More/ReviewExportModal';
 import { MascotCard } from '../Mascot/Mascot';
+import { WeekPlanModal } from './WeekPlanModal';
+import { WrappedModal } from '../Wrapped/WrappedModal';
+import { pendingWrapped, periodTitle, WrappedPeriod } from '../../utils/wrapped';
+import { getMascot } from '../../utils/mascot';
+import { MascotArt } from '../Mascot/Mascot';
+import { activePlan, DAY_LETTERS, DAY_NAMES, rotationNext, startOfWeek, todayStatus, weekdayIndex, whenLabel } from '../../utils/schedule';
 
 interface RoutineListViewProps {
   onStartWorkout: (workout: ActiveWorkout) => void;
 }
-
-const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
-/** Lunes 00:00 de la semana actual */
-const startOfWeek = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return d;
-};
 
 export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout }) => {
   const [routines, setRoutines] = useState<RoutineTemplate[]>(() => storage.getRoutines());
@@ -33,6 +29,10 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
   const [viewingRoutine, setViewingRoutine] = useState<RoutineTemplate | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [reviewFor, setReviewFor] = useState<string | null>(null);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [planRev, setPlanRev] = useState(0);
+  const [wrapped, setWrapped] = useState<WrappedPeriod | null>(null);
+  const [wrappedRev, setWrappedRev] = useState(0);
 
   const allExercises = useMemo(() => storage.getExercises(), []);
   const history = useMemo(() => storage.getWorkoutHistory(), []);
@@ -41,27 +41,30 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
   const folder = selectedFolder !== 'all' && !folders.includes(selectedFolder) ? 'all' : selectedFolder;
   const filteredRoutines = routines.filter((r) => folder === 'all' || r.folder === folder);
 
-  // "Hoy toca": la siguiente a la última rutina que hiciste (rotación)
-  const nextRoutine = useMemo(() => {
-    const usable = routines.filter((r) => r.exercises.length > 0);
-    if (usable.length === 0) return null;
-    const last = history.find((w) => w.routineSourceId && usable.some((r) => r.id === w.routineSourceId));
-    if (!last) return usable[0];
-    const i = usable.findIndex((r) => r.id === last.routineSourceId);
-    return usable[(i + 1) % usable.length];
-  }, [routines, history]);
+  // "Hoy toca": con "Tu semana", lo que toca hoy; sin plan, la siguiente a la última que hiciste (rotación)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const status = useMemo(() => todayStatus(routines, history), [routines, history, planRev]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => activePlan(routines), [routines, planRev]);
+  const nextRoutine = useMemo(() => (status ? null : rotationNext(routines, history)), [status, routines, history]);
 
-  // Días entrenados esta semana
+  // Días entrenados esta semana (y lo previsto en el plan)
   const week = useMemo(() => {
     const monday = startOfWeek().getTime();
     const trained = new Set<number>();
     history.forEach((w) => {
       if (w.startTime >= monday) trained.add(Math.floor((w.startTime - monday) / 86400000));
     });
-    const today = (new Date().getDay() + 6) % 7;
-    return DAY_LETTERS.map((l, i) => ({ l, done: trained.has(i), today: i === today, future: i > today }));
-  }, [history]);
+    const today = weekdayIndex();
+    return DAY_LETTERS.map((l, i) => {
+      const planned = plan?.days[i] ? routines.find((r) => r.id === plan.days[i]) : undefined;
+      return { l, done: trained.has(i), today: i === today, future: i > today, planned };
+    });
+  }, [history, plan, routines]);
   const trainedThisWeek = week.filter((d) => d.done).length;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const readyWrapped = useMemo(() => pendingWrapped(history), [history, wrappedRev]);
+  const mascotNow = useMemo(() => getMascot(history), [history]);
 
   const musclesOf = (r: RoutineTemplate) =>
     Array.from(
@@ -154,6 +157,14 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
       {/* Título */}
       <div className="flex items-center justify-between pt-1">
         <h1 className="screen-title">Rutinas</h1>
+        <span className="flex items-center gap-2">
+        <button
+          onClick={() => setPlanOpen(true)}
+          className="h-10 px-3 rounded-xl bg-neutral-900 text-white text-[13px] font-semibold flex items-center gap-1.5 active:bg-neutral-800"
+        >
+          <CalendarDays className="w-4 h-4" />
+          Tu semana
+        </button>
         <button
           onClick={() => openEditor(null)}
           aria-label="Nueva rutina"
@@ -161,28 +172,104 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
         >
           <Plus className="w-5 h-5" />
         </button>
+        </span>
       </div>
 
-      {/* Hoy toca */}
-      {nextRoutine && (
-        <section className="bg-neutral-900 rounded-[20px] p-[18px] space-y-4">
-          <button onClick={() => setViewingRoutine(nextRoutine)} className="block w-full text-left space-y-1">
-            <span className="section-label text-amber-400">Hoy toca</span>
-            <span className="block text-[22px] leading-7 font-bold text-white tracking-tight">{nextRoutine.title}</span>
-            <span className="block text-[13px] text-neutral-400">
-              {nextRoutine.exercises.length} ejercicios · ≈{estimateMinutes(nextRoutine)} min
-              {musclesOf(nextRoutine) && ` · ${musclesOf(nextRoutine)}`}
-            </span>
-          </button>
-          <button
-            onClick={() => handleStartRoutine(nextRoutine)}
-            className="w-full h-[50px] rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99]"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            Empezar entreno
-          </button>
-        </section>
+      {/* Resumen del mes listo */}
+      {readyWrapped && (
+        <button
+          onClick={() => setWrapped(readyWrapped)}
+          className="w-full flex items-center gap-3 pl-2 pr-4 py-2 rounded-[20px] bg-amber-400 text-neutral-950 text-left active:scale-[0.99]"
+        >
+          <span className="w-16 h-16 rounded-2xl bg-neutral-950 flex items-center justify-center shrink-0">
+            <MascotArt stage={mascotNow.stage} size={58} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#3A2A08]">Ya está aquí</span>
+            <span className="block text-[18px] leading-6 font-extrabold">{periodTitle(readyWrapped)} en IronTrack</span>
+            <span className="block text-[13px] font-semibold text-[#3A2A08]">Días, kilos, récords y tu mancuerna</span>
+          </span>
+          <Play className="w-5 h-5 fill-current shrink-0" />
+        </button>
       )}
+
+      {/* Hoy toca */}
+      {(() => {
+        const r = status ? (status.kind === 'train' ? status.routine : null) : nextRoutine;
+        if (r) {
+          const shifted = status?.kind === 'train' && status.shifted;
+          return (
+            <section className="bg-neutral-900 rounded-[20px] p-[18px] space-y-4">
+              <button onClick={() => setViewingRoutine(r)} className="block w-full text-left space-y-1">
+                <span className="section-label text-amber-400">{shifted ? `Te quedó pendiente del ${DAY_NAMES[status.fromDay!].toLowerCase()}` : 'Hoy toca'}</span>
+                <span className="block text-[22px] leading-7 font-bold text-white tracking-tight">{r.title}</span>
+                <span className="block text-[13px] text-neutral-400">
+                  {r.exercises.length} ejercicios · ≈{estimateMinutes(r)} min
+                  {musclesOf(r) && ` · ${musclesOf(r)}`}
+                </span>
+              </button>
+              <button
+                onClick={() => handleStartRoutine(r)}
+                className="w-full h-[50px] rounded-[14px] bg-amber-400 text-neutral-950 text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99]"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                Empezar entreno
+              </button>
+            </section>
+          );
+        }
+        if (!status || status.kind === 'train') return null;
+        const next = status.next;
+        const dayName = DAY_NAMES[weekdayIndex()].toLowerCase();
+        return (
+          <section className="bg-neutral-900 rounded-[20px] p-[18px] space-y-4">
+            <div className="space-y-1">
+              <span className="section-label">Hoy, {dayName}</span>
+              {status.kind === 'done' ? (
+                <>
+                  <span className="flex items-center gap-2 text-[22px] leading-7 font-bold text-white tracking-tight">
+                    <span className="w-7 h-7 rounded-lg bg-[#3FB68B] text-neutral-950 flex items-center justify-center">
+                      <Check className="w-4 h-4" strokeWidth={3} />
+                    </span>
+                    {status.routine.title} hecho
+                  </span>
+                  {next && (
+                    <span className="block text-sm text-neutral-400">
+                      {whenLabel(next) === 'mañana' ? 'Mañana' : `${whenLabel(next).charAt(0).toUpperCase()}${whenLabel(next).slice(1)}`} te toca{' '}
+                      <b className="text-white">{next.routine.title}</b>.
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="block text-[22px] leading-7 font-bold text-white tracking-tight">Toca descansar</span>
+                  <span className="block text-sm leading-5 text-neutral-400">
+                    {status.weekPlanned > 0 && status.weekDone >= status.weekPlanned
+                      ? `Semana completa: ${status.weekDone} de ${status.weekPlanned}. `
+                      : status.weekPlanned > 0
+                        ? `Llevas ${status.weekDone} de ${status.weekPlanned} esta semana. `
+                        : ''}
+                    {next && (
+                      <>
+                        {whenLabel(next) === 'mañana' ? 'Mañana' : `${whenLabel(next).charAt(0).toUpperCase()}${whenLabel(next).slice(1)}`} te toca{' '}
+                        <b className="text-white">{next.routine.title}</b>.
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
+            </div>
+            {status.kind === 'rest' && next && (
+              <button
+                onClick={() => handleStartRoutine(next.routine)}
+                className="w-full h-[46px] rounded-[14px] bg-neutral-800 text-white text-[15px] font-semibold active:bg-neutral-700"
+              >
+                Entrenar igualmente
+              </button>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Esta semana */}
       <section className="space-y-2.5">
@@ -199,9 +286,11 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
             <div key={i} className="flex flex-col items-center gap-1.5">
               <span className={`text-[11px] ${d.today ? 'text-white font-semibold' : 'text-neutral-500'}`}>{d.l}</span>
               <span
-                className={`w-full h-9 rounded-[10px] flex items-center justify-center ${
+                className={`w-full h-9 rounded-[10px] flex items-center justify-center text-[11px] font-bold ${
                   d.done ? 'bg-amber-400 text-neutral-950' : d.today ? 'border border-neutral-500' : d.future ? 'bg-neutral-900/50' : 'bg-neutral-900'
                 }`}
+                style={!d.done && d.planned ? { boxShadow: `inset 0 -3px 0 ${d.planned.color || '#F5A524'}` } : undefined}
+                title={d.planned ? d.planned.title : undefined}
               >
                 {d.done && (
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -299,6 +388,18 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
           onReview={(r) => setReviewFor(r.id)}
         />
       )}
+
+      {wrapped && (
+        <WrappedModal
+          period={wrapped}
+          onClose={() => {
+            setWrapped(null);
+            setWrappedRev((n) => n + 1);
+          }}
+        />
+      )}
+
+      {planOpen && <WeekPlanModal routines={routines} onClose={() => setPlanOpen(false)} onChanged={() => setPlanRev((n) => n + 1)} />}
 
       {reviewFor && <ReviewExportModal routineId={reviewFor} onClose={() => setReviewFor(null)} />}
 

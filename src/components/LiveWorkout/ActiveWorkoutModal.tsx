@@ -51,6 +51,16 @@ import { haptics } from '../../utils/haptics';
 import { MUSCLE_LABELS } from '../../utils/stats';
 import { formatRepRange, getProgressionSuggestion, ProgressionSuggestion } from '../../utils/progression';
 
+/** Colores de cada tipo de sugerencia: verde subir, azul descarga, naranja bajar o volver */
+const SUG_TONE: Record<ProgressionSuggestion['kind'], { bg: string; icon: string; title: string; text: string }> = {
+  increase: { bg: '#0F2A20', icon: '#3FB68B', title: '#7BD8B1', text: '#9CCDB6' },
+  deload: { bg: '#10203A', icon: '#7FB0FF', title: '#CFE0FF', text: '#AFC4E6' },
+  decrease: { bg: '#2A1F0A', icon: '#F5A524', title: '#FFD58F', text: '#D9B97A' },
+  comeback: { bg: '#2A1F0A', icon: '#F5A524', title: '#FFD58F', text: '#D9B97A' },
+  hold: { bg: 'rgba(38,38,42,0.6)', icon: '#A1A1AA', title: '#E4E4E7', text: '#A1A1AA' },
+  reps: { bg: 'rgba(38,38,42,0.6)', icon: '#A1A1AA', title: '#E4E4E7', text: '#A1A1AA' },
+};
+
 const REST_TIMER_KEY = 'irontrack_rest_timer';
 type RestTimerState = { endsAt: number; total: number };
 
@@ -173,12 +183,13 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const suggestions = useMemo(() => {
     const map: Record<string, ProgressionSuggestion | null> = {};
     (workout?.exercises || []).forEach((e) => {
-      const prevSets = storage.getPreviousSetsForExercise(e.exerciseId, cableFilterFor(e.exercise, e.cableId));
+      const sessions = storage.getRecentSessionsForExercise(e.exerciseId, cableFilterFor(e.exercise, e.cableId), 4);
       map[e.id] = getProgressionSuggestion({
         equipment: e.exercise.equipment,
-        prevSets,
+        sessions,
         repsMin: e.repsMin,
         repsMax: e.repsMax,
+        increments: storage.getSettings().increments,
       });
     });
     return map;
@@ -300,7 +311,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     const ex = workout.exercises.find((e) => e.id === exId);
     if (!ex) return;
     const last = ex.sets[ex.sets.length - 1];
-    const step = weightIncrement(ex.exercise.equipment, last?.weight || 0);
+    const step = weightIncrement(ex.exercise.equipment, last?.weight || 0, storage.getSettings().increments);
     const dropped = last && last.weight > 0 ? Math.max(0, Math.round((last.weight * 0.8) / step) * step) : 0;
     const newSet: WorkoutSet = {
       id: `s_${Date.now()}_d${ex.sets.length + 1}`,
@@ -610,6 +621,30 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const updateExercise = (exId: string, patch: Partial<WorkoutExercise>) =>
     updateWorkout({ ...workout, exercises: workout.exercises.map((e) => (e.id === exId ? { ...e, ...patch } : e)) });
 
+  // Rutina de la que viene este entreno (para fijar notas en ella)
+  const sourceRoutine = workout.routineSourceId ? storage.getRoutines().find((r) => r.id === workout.routineSourceId) : undefined;
+  const canPin = (exItem: WorkoutExercise) => !!sourceRoutine?.exercises.some((e) => e.exerciseId === exItem.exerciseId);
+
+  /** Guarda una nota como nota fija del ejercicio en la rutina */
+  const pinNote = (exItem: WorkoutExercise, note: string) => {
+    const text = note.trim().slice(0, 200);
+    if (!sourceRoutine || !text) return;
+    let done = false;
+    const exercises = sourceRoutine.exercises.map((e) => {
+      if (done || e.exerciseId !== exItem.exerciseId) return e;
+      done = true;
+      return { ...e, notes: text };
+    });
+    storage.saveRoutine({ ...sourceRoutine, exercises });
+    updateWorkout({
+      ...workout,
+      exercises: workout.exercises.map((e) =>
+        e.exerciseId === exItem.exerciseId ? { ...e, routineNotes: text, lastNote: undefined, notes: e.id === exItem.id && e.notes?.trim() === text ? '' : e.notes } : e
+      ),
+    });
+    haptics.success();
+  };
+
   // Cambiar un ejercicio por otro (mismo hueco, misma superserie)
   const handleSwapExercise = (exId: string, exercise: Exercise) => {
     updateWorkout({
@@ -783,34 +818,53 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                   </div>
 
                   {/* Sugerencia: se aplica tocándola */}
-                  {sug && !allDone && (
-                    <button
-                      type="button"
-                      disabled={sug.kind !== 'increase' || applied}
-                      onClick={() => {
-                        handleApplySuggestion(exItem.id, sug);
-                        haptics.tap();
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left ${
-                        sug.kind === 'increase' ? 'bg-[#0F2A20]' : 'bg-neutral-800/60'
-                      }`}
-                    >
-                      <TrendingUp className={`w-4 h-4 shrink-0 ${sug.kind === 'increase' ? 'text-[#3FB68B]' : 'text-neutral-400'}`} />
-                      <span className="flex-1 min-w-0">
-                        <span className={`block text-[13px] font-semibold ${sug.kind === 'increase' ? 'text-[#7BD8B1]' : 'text-neutral-200'}`}>
-                          {sug.title}
+                  {sug && !allDone && (() => {
+                    const tone = SUG_TONE[sug.kind];
+                    const canApply = sug.weight !== undefined;
+                    return (
+                      <button
+                        type="button"
+                        disabled={!canApply || applied}
+                        onClick={() => {
+                          handleApplySuggestion(exItem.id, sug);
+                          haptics.tap();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left"
+                        style={{ backgroundColor: tone.bg }}
+                      >
+                        <TrendingUp className="w-4 h-4 shrink-0" style={{ color: tone.icon, transform: sug.kind === 'deload' || sug.kind === 'decrease' || sug.kind === 'comeback' ? 'scaleY(-1)' : undefined }} />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[13px] font-semibold" style={{ color: tone.title }}>
+                            {sug.title}
+                          </span>
+                          <span className="block text-xs leading-4" style={{ color: tone.text }}>{sug.detail}</span>
                         </span>
-                        <span className="block text-xs text-neutral-400 leading-4">{sug.detail}</span>
-                      </span>
-                      {sug.kind === 'increase' && (
-                        <span className="shrink-0 text-xs font-bold text-[#3FB68B]">{applied ? 'Aplicado ✓' : 'Aplicar'}</span>
-                      )}
-                    </button>
-                  )}
+                        {canApply && (
+                          <span className="shrink-0 text-xs font-bold" style={{ color: tone.icon }}>{applied ? 'Aplicado ✓' : 'Aplicar'}</span>
+                        )}
+                      </button>
+                    );
+                  })()}
 
-                  {(exItem.routineNotes || exItem.notes) && (
+                  {(exItem.routineNotes || exItem.notes || exItem.lastNote) && (
                     <div className="pl-1 space-y-0.5">
                       {exItem.routineNotes && <p className="text-[13px] italic text-neutral-400">{exItem.routineNotes}</p>}
+                      {exItem.lastNote && !exItem.notes && (
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-[13px] leading-[19px] text-neutral-400">
+                            <span className="font-semibold text-neutral-300">Nota de la última vez:</span> <i>{exItem.lastNote}</i>
+                          </p>
+                          {canPin(exItem) && (
+                            <button
+                              onClick={() => pinNote(exItem, exItem.lastNote!)}
+                              aria-label="Fijar esta nota en la rutina"
+                              className="shrink-0 h-7 px-2.5 rounded-lg bg-neutral-800 text-white text-xs font-semibold active:bg-neutral-700"
+                            >
+                              Fijar
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {exItem.notes && (
                         <button onClick={() => setNoteFor(exItem.id)} className="block text-left text-[13px] italic text-amber-300/90">
                           Hoy: {exItem.notes}
@@ -1244,6 +1298,17 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
             <button onClick={() => setNoteFor(null)} className="w-full h-12 rounded-[14px] bg-amber-400 text-neutral-950 font-bold">
               Guardar
             </button>
+            {canPin(noteEx) && !!noteEx.notes?.trim() && noteEx.notes.trim() !== noteEx.routineNotes?.trim() && (
+              <button
+                onClick={() => {
+                  pinNote(noteEx, noteEx.notes || '');
+                  setNoteFor(null);
+                }}
+                className="w-full h-11 rounded-[14px] bg-neutral-800 text-white text-[15px] font-semibold"
+              >
+                Fijar en la rutina (saldrá siempre)
+              </button>
+            )}
           </div>
         )}
       </Sheet>

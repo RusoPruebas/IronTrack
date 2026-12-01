@@ -1,12 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { Plus, Trash2, Dumbbell, GripVertical } from 'lucide-react';
 import { moveItem, useDragReorder } from '../../utils/useDragReorder';
-import { RoutineTemplate, Exercise } from '../../types/gym';
+import { RoutineTemplate, Exercise, SetType } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { ExercisePickerModal } from '../LiveWorkout/ExercisePickerModal';
 import { NumericInput } from '../common/NumericInput';
 import { RepRangeInput } from '../common/RepRangeInput';
 import { CablePicker } from '../common/CablePicker';
+import { fitTypes, SET_TYPE_INFO, SET_TYPE_ORDER, storedTypes } from '../../utils/setTypes';
 import { cleanSupersets, isLinkedWithNext, supersetLabels, toggleLinkWithNext } from '../../utils/supersets';
 import { Link2, Link2Off } from 'lucide-react';
 
@@ -42,6 +43,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       repsMax?: number;
       cableId?: string;
       supersetId?: string;
+      setTypes?: SetType[];
     }[]
   >(() =>
     (routine?.exercises || []).map((e) => ({
@@ -88,7 +90,26 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
 
   const handleUpdateEx = (index: number, field: string, value: number | string) => {
     setRoutineExercises((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const next = { ...item, [field]: value };
+        // Al cambiar el número de series, los tipos se ajustan (las nuevas, normales)
+        if (field === 'targetSets' && item.setTypes) next.setTypes = fitTypes(item.setTypes, Number(value));
+        return next;
+      })
+    );
+  };
+
+  /** Toca una serie: normal → calentamiento → drop set → al fallo → normal */
+  const cycleSetType = (index: number, setIdx: number) => {
+    setRoutineExercises((prev) =>
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const types = fitTypes(item.setTypes, item.targetSets);
+        const cur = SET_TYPE_ORDER.indexOf(types[setIdx]);
+        types[setIdx] = SET_TYPE_ORDER[(cur + 1) % SET_TYPE_ORDER.length];
+        return { ...item, setTypes: types };
+      })
     );
   };
 
@@ -105,6 +126,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       exercises: cleanSupersets(routineExercises).map((ex) => ({
         ...ex,
         notes: ex.notes?.trim() ? ex.notes.trim() : undefined,
+        setTypes: storedTypes(ex.setTypes, ex.targetSets),
       })),
       isPreset: routine?.isPreset,
     };
@@ -291,6 +313,39 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                                 className={numberFieldClass}
                               />
                             </label>
+                          </div>
+
+                          {/* Tipo de cada serie */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Tipo de serie</span>
+                              <span className="text-[11px] text-neutral-500">Toca para cambiar</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(() => {
+                                let n = 0;
+                                return fitTypes(item.setTypes, item.targetSets).map((t, si) => {
+                                  const info = SET_TYPE_INFO[t];
+                                  if (t !== 'calentamiento') n++;
+                                  return (
+                                    <button
+                                      key={si}
+                                      type="button"
+                                      onClick={() => cycleSetType(idx, si)}
+                                      aria-label={`Serie ${si + 1}: ${info.label}. Cambiar tipo`}
+                                      className={`min-w-10 h-9 px-2 rounded-[10px] font-mono text-[15px] font-bold ${info.cls}`}
+                                    >
+                                      {info.short || n}
+                                    </button>
+                                  );
+                                });
+                              })()}
+                            </div>
+                            {item.setTypes?.some((t) => t !== 'normal') && (
+                              <p className="text-[11px] leading-4 text-neutral-500">
+                                C calentamiento · D drop set · F al fallo. El peso de calentamientos y drops se calcula solo.
+                              </p>
+                            )}
                           </div>
 
                           {ex?.equipment === 'polea' && (

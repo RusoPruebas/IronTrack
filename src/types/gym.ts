@@ -93,6 +93,7 @@ export interface WorkoutExercise {
   sets: WorkoutSet[];
   notes?: string;
   routineNotes?: string; // Notas fijas que vienen de la rutina
+  lastNote?: string; // Nota de hoy de la última vez que hiciste el ejercicio (pista)
   restSeconds?: number;
   repsMin?: number; // Rango objetivo (ej. 8–12)
   repsMax?: number;
@@ -153,6 +154,8 @@ export interface RoutineTemplate {
     repsMax?: number;
     cableId?: string;
     supersetId?: string;
+    /** Tipo de cada serie (calentamiento, drop set…). Si falta, todas normales */
+    setTypes?: SetType[];
   }[];
   color?: string;
   isPreset?: boolean;

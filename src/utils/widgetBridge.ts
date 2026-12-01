@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { storage } from './storage';
+import { activePlan, suggestedRoutine, todayStatus, whenLabel } from './schedule';
 import { RoutineTemplate } from '../types/gym';
 import { weeklyStreak, prTimeline, startOfWeek, muscleLoad, MUSCLE_LABELS } from './stats';
 import { getMascot } from './mascot';
@@ -12,8 +13,8 @@ interface IronWidgetPlugin {
   update(options: { data: string; images?: Record<string, string> }): Promise<void>;
   consumeAction(): Promise<{ action?: string }>;
   addListener(event: 'widgetAction', cb: (data: { action?: string }) => void): Promise<{ remove: () => void }>;
-  saveFile(options: { name: string; data: string; mode: 'downloads' | 'share'; mimeType?: string }): Promise<{
-    saved: 'downloads' | 'share';
+  saveFile(options: { name: string; data: string; mode: 'downloads' | 'share'; mimeType?: string; base64?: boolean }): Promise<{
+    saved: 'downloads' | 'share' | 'gallery';
     name: string;
   }>;
 }
@@ -22,6 +23,11 @@ const IronWidget = registerPlugin<IronWidgetPlugin>('IronWidget');
 /** Guarda un archivo de texto desde el APK: en Descargas o con el menú de compartir */
 export function saveTextFile(name: string, data: string, mode: 'downloads' | 'share', mimeType = 'application/json') {
   return IronWidget.saveFile({ name, data, mode, mimeType });
+}
+
+/** Guarda (en la galería) o comparte una imagen PNG en base64 desde el APK */
+export function saveImageFile(name: string, dataUrl: string, mode: 'downloads' | 'share') {
+  return IronWidget.saveFile({ name, data: dataUrl, mode, mimeType: 'image/png', base64: true });
 }
 
 /**
@@ -93,12 +99,15 @@ export interface WidgetPayload {
   } | null;
   mascot?: { stage: number; name: string };
   muscles?: { missing: string };
+  // 2.3: "Tu semana"
+  planDays?: ((WidgetRoutine & { minutes: number }) | null)[] | null; // rutina de cada día (lunes = 0); null si no hay plan
+  todayPlan?: { date: string; kind: 'train' | 'rest' | 'done'; next?: string; nextWhen?: string } | null;
 }
 
 const IMG_KEY = 'irontrack_widget_img_key';
 
 /** Convierte un SVG en PNG (base64) con un canvas */
-function svgToPng(svg: string, w: number, h: number): Promise<string> {
+export function svgToPng(svg: string, w: number, h: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -170,20 +179,28 @@ export class WidgetBridgeService {
       };
     }
 
-    // «Hoy toca»: la siguiente a la última rutina hecha (igual que en la app)
-    const usable = routines.filter((r) => r.exercises.length > 0);
-    let next: RoutineTemplate | null = null;
-    if (usable.length) {
-      const lastDone = history.find((w) => w.routineSourceId && usable.some((r) => r.id === w.routineSourceId));
-      const i = lastDone ? usable.findIndex((r) => r.id === lastDone.routineSourceId) : -1;
-      next = usable[(i + 1) % usable.length];
-    }
-    const nextRoutine = next
-      ? (() => {
-          const base = buildRoutine(routines.indexOf(next!))!;
-          const minutes = Math.max(5, Math.round(next!.exercises.reduce((t, e) => t + (e.targetSets || 3) * (45 + (e.restSeconds ?? 90)), 0) / 60 / 5) * 5);
-          return { ...base, minutes };
-        })()
+    // «Hoy toca»: lo mismo que en la app (con "Tu semana" o rotando tus rutinas)
+    const withMinutes = (r: RoutineTemplate) => {
+      const base = buildRoutine(routines.indexOf(r))!;
+      const minutes = Math.max(5, Math.round(r.exercises.reduce((t, e) => t + (e.targetSets || 3) * (45 + (e.restSeconds ?? 90)), 0) / 60 / 5) * 5);
+      return { ...base, minutes };
+    };
+    const next = suggestedRoutine(routines, history);
+    const nextRoutine = next ? withMinutes(next) : null;
+    const plan = activePlan(routines);
+    const planDays = plan ? plan.days.map((id) => {
+      const r = id ? routines.find((x) => x.id === id) : undefined;
+      return r ? withMinutes(r) : null;
+    }) : null;
+    const st = todayStatus(routines, history);
+    const now = new Date();
+    const todayPlan = st
+      ? {
+          date: `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`,
+          kind: st.kind,
+          next: st.kind === 'train' ? undefined : st.next?.routine.title,
+          nextWhen: st.kind === 'train' || !st.next ? undefined : whenLabel(st.next),
+        }
       : null;
 
     // Días entrenados (para el calendario del mes)
@@ -235,6 +252,8 @@ export class WidgetBridgeService {
 
     return {
       nextRoutine,
+      planDays,
+      todayPlan,
       trainedDays,
       active,
       mascot: { stage: m.stage, name: m.name },

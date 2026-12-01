@@ -1,3 +1,4 @@
+import { typesSummary } from '../../utils/setTypes';
 import React, { useState } from 'react';
 import { ChevronLeft, Play, Pencil, Copy, Trash2, Trophy, Timer, Sparkles } from 'lucide-react';
 import { RoutineTemplate } from '../../types/gym';
@@ -172,7 +173,7 @@ export const RoutineDetailModal: React.FC<RoutineDetailModalProps> = ({
                   </div>
                   <p className="text-[13px] text-neutral-400 flex flex-wrap items-center gap-x-1.5">
                     <span className="font-mono text-neutral-200">
-                      {reItem.targetSets} × {repsLabel}
+                      {reItem.setTypes?.some((t) => t !== 'normal') ? `${typesSummary(reItem.setTypes, reItem.targetSets)} · ${repsLabel}` : `${reItem.targetSets} × ${repsLabel}`}
                     </span>
                     {reItem.restSeconds ? (
                       <span className="flex items-center gap-0.5">

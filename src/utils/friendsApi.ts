@@ -1,3 +1,4 @@
+import { periodKey, previousPeriod, trainedDaysIn, WrappedPeriod } from './wrapped';
 import { CompletedWorkout, RoutineTemplate } from '../types/gym';
 import { supabase } from './supabaseClient';
 import { storage } from './storage';
@@ -20,6 +21,11 @@ export interface PublicSummary {
   streakWeeks?: number;
   totalVolume?: number;
   lastWorkoutAt?: number;
+  /** Días entrenados este mes y el anterior (para el puesto en el resumen del mes) */
+  monthKey?: string;
+  monthDays?: number;
+  prevMonthKey?: string;
+  prevMonthDays?: number;
   /** Los 5 básicos: id de ejercicio → rango */
   base?: Record<string, Pick<ExerciseRank, 'score' | 'tier' | 'multiplier' | 'e1rm'>>;
 }
@@ -237,6 +243,12 @@ export function buildPublicStats(history = storage.getWorkoutHistory()) {
     streakWeeks: weeklyStreak(history),
     totalVolume: Math.round(history.reduce((s, w) => s + (w.totalVolumeKg || 0), 0)),
     lastWorkoutAt: history.reduce((m, w) => Math.max(m, w.endTime || w.startTime), 0) || undefined,
+    ...(() => {
+      const now = new Date();
+      const cur: WrappedPeriod = { kind: 'month', year: now.getFullYear(), month: now.getMonth() };
+      const prev = previousPeriod(cur);
+      return { monthKey: periodKey(cur), monthDays: trainedDaysIn(history, cur), prevMonthKey: periodKey(prev), prevMonthDays: trainedDaysIn(history, prev) };
+    })(),
     base,
   };
   // Rutinas que tus amigos pueden ver y copiar (sin pesos: cada uno pone los suyos)

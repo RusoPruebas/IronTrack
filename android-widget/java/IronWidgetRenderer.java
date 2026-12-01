@@ -134,7 +134,48 @@ public final class IronWidgetRenderer {
         return out;
     }
 
+    private static final String[] DAY_NAMES_LOWER = {"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
+
+    private static String todayKey() {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        return cal.get(java.util.Calendar.YEAR) + "-" + (cal.get(java.util.Calendar.MONTH) + 1) + "-" + cal.get(java.util.Calendar.DAY_OF_MONTH);
+    }
+
+    /** "Tu semana" calculado hoy por la app (si la app no se ha abierto hoy, null) */
+    private static JSONObject freshTodayPlan(JSONObject d) {
+        JSONObject tp = d.optJSONObject("todayPlan");
+        return tp != null && todayKey().equals(tp.optString("date", "")) ? tp : null;
+    }
+
+    /** Si hoy es día de descanso según "Tu semana": {siguiente rutina, cuándo}; si no, null */
+    private static String[] restToday(JSONObject d) {
+        JSONObject tp = freshTodayPlan(d);
+        if (tp != null) {
+            if (!"rest".equals(tp.optString("kind"))) return null;
+            return new String[] {tp.optString("next", ""), tp.optString("nextWhen", "")};
+        }
+        JSONArray plan = d.optJSONArray("planDays");
+        if (plan == null || plan.length() != 7) return null;
+        int t = todayIndex();
+        if (!plan.isNull(t)) return null;
+        for (int k = 1; k <= 7; k++) {
+            int day = (t + k) % 7;
+            if (!plan.isNull(day)) {
+                JSONObject r = plan.optJSONObject(day);
+                String when = k == 1 ? "mañana" : "el " + DAY_NAMES_LOWER[day];
+                return new String[] {r != null ? r.optString("title", "") : "", when};
+            }
+        }
+        return new String[] {"", ""};
+    }
+
     private static JSONObject nextRoutine(JSONObject d) {
+        JSONArray plan = d.optJSONArray("planDays");
+        if (plan != null && plan.length() == 7 && freshTodayPlan(d) == null) {
+            // La app no se ha abierto hoy: lo que diga el plan para hoy
+            int t = todayIndex();
+            if (!plan.isNull(t)) return plan.optJSONObject(t);
+        }
         JSONObject r = d.optJSONObject("nextRoutine");
         if (r != null) return r;
         JSONArray week = d.optJSONArray("weekRoutines");
@@ -224,6 +265,11 @@ public final class IronWidgetRenderer {
                     names[1] = "Series";
                     vals[1] = String.valueOf(last.optInt("sets", 0));
                 }
+            } else if (restToday(d) != null) {
+                String[] rest = restToday(d);
+                kicker = "HOY · " + DAYS[todayIndex()];
+                title = "Toca descansar";
+                subtitle = rest[0].isEmpty() ? "Día de descanso" : (rest[1].isEmpty() ? "" : Character.toUpperCase(rest[1].charAt(0)) + rest[1].substring(1) + ": ") + rest[0];
             } else {
                 JSONObject routine = nextRoutine(d);
                 if (routine != null) {
@@ -332,6 +378,8 @@ public final class IronWidgetRenderer {
                 sub = act.optString("title", "Entreno en curso");
             } else if (trainedToday(d)) {
                 sub = "Hoy ya entrenaste";
+            } else if (restToday(d) != null) {
+                sub = "Hoy descansas";
             } else {
                 JSONObject routine = nextRoutine(d);
                 if (routine != null) sub = routine.optString("title", "Entreno");

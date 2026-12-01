@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trophy, Trash2, Play, Clock } from 'lucide-react';
+import { Trophy, Trash2, StickyNote, Play, Clock } from 'lucide-react';
 import { EmptyState, Sheet } from '../ui/Sheet';
 import { CompletedWorkout, ActiveWorkout, WorkoutExercise } from '../../types/gym';
 import { storage } from '../../utils/storage';
@@ -38,7 +38,8 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ onStartW
         exerciseId: we.exerciseId,
         exercise: we.exercise,
         sets,
-        notes: we.notes,
+        notes: '',
+        lastNote: we.notes?.trim() && we.notes.trim() !== we.routineNotes?.trim() ? we.notes.trim() : undefined,
         routineNotes: we.routineNotes,
         supersetId: we.supersetId,
         restSeconds: we.restSeconds ?? 90,
@@ -200,6 +201,12 @@ export const WorkoutHistoryView: React.FC<WorkoutHistoryViewProps> = ({ onStartW
                         .map((s) => `${s.weight}×${s.reps}`)
                         .join('   ')}
                     </p>
+                    {we.notes?.trim() && (
+                      <p className="flex gap-1.5 text-[13px] leading-[19px] text-[#E8C47A]">
+                        <StickyNote className="w-3.5 h-3.5 shrink-0 mt-[3px]" />
+                        <i>{we.notes.trim()}</i>
+                      </p>
+                    )}
                   </div>
                 ))}
             </div>

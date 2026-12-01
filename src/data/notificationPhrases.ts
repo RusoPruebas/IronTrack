@@ -67,3 +67,17 @@ export const NOTIFICATION_PHRASES: NotificationPhrase[] = [
     body: 'Estás más cerca de tu próximo récord. Registra tu sesión de hoy y consolida tu nivel.',
   },
 ];
+
+// =====================================================================
+//  FRASES DE LA MANCUERNA
+// =====================================================================
+//  Salen a partir del jueves si esa semana aún no has entrenado.
+//  {weeks} se cambia por las semanas de racha que llevas.
+// =====================================================================
+
+export const MASCOT_PHRASES: NotificationPhrase[] = [
+  { title: '👀 Tu mancuerna se está preocupando', body: 'Llevas {weeks} semanas seguidas y esta semana aún no has entrenado. ¡No la dejes tirada!' },
+  { title: '😟 Tu mancuerna te echa de menos', body: '{weeks} semanas de racha en juego. Un entreno esta semana y sigue creciendo.' },
+  { title: '🏋️ Tu mancuerna mira el calendario', body: 'Queda poco para el domingo y aún no has ido. Tus {weeks} semanas dependen de ti.' },
+  { title: '💤 Tu mancuerna empieza a bostezar', body: 'Si no entrenas esta semana se queda dormida y pierde fases. ¡Despiértala!' },
+];

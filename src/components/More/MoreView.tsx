@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { BookOpen, Layers, Bell, LayoutGrid, Download, Smartphone, Share, PlusSquare, Cloud, ChevronRight, Sparkles } from 'lucide-react';
+import { BookOpen, Layers, Bell, LayoutGrid, Download, Smartphone, Share, PlusSquare, Cloud, ChevronRight, Sparkles, SlidersHorizontal, Gift } from 'lucide-react';
 import { ReviewExportModal } from './ReviewExportModal';
+import { IncrementsSheet } from './IncrementsSheet';
+import { WrappedModal } from '../Wrapped/WrappedModal';
+import { availableWrapped, MONTHS, WrappedPeriod } from '../../utils/wrapped';
 import { MascotArt } from '../Mascot/Mascot';
 import { getMascot } from '../../utils/mascot';
 import { storage } from '../../utils/storage';
@@ -10,6 +13,36 @@ import { Avatar, OverallChip } from '../Friends/shared';
 import { buildPublicStats, timeAgo } from '../../utils/friendsApi';
 import { Capacitor } from '@capacitor/core';
 import { APP_VERSION_NAME } from '../../version';
+
+const WrappedList: React.FC<{ open: boolean; onClose: () => void; onPick: (p: WrappedPeriod) => void }> = ({ open, onClose, onPick }) => {
+  const list = open ? availableWrapped(storage.getWorkoutHistory()) : [];
+  const now = new Date();
+  return (
+    <Sheet open={open} onClose={onClose} title="Tus resúmenes" subtitle="Cada mes (y cada año) en historias para ver y compartir">
+      {list.length === 0 ? (
+        <p className="text-sm text-neutral-400">Cuando termines tu primer entreno aparecerá aquí el resumen del mes.</p>
+      ) : (
+        <div className="bg-neutral-800/50 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
+          {list.map((p) => {
+            const current = p.kind === 'month' && p.year === now.getFullYear() && p.month === now.getMonth();
+            const label = p.kind === 'year' ? `Tu ${p.year}` : `${MONTHS[p.month!].charAt(0).toUpperCase()}${MONTHS[p.month!].slice(1)} ${p.year}`;
+            return (
+              <button
+                key={p.kind + p.year + (p.month ?? '')}
+                onClick={() => onPick(p)}
+                className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-neutral-800"
+              >
+                <span className={`flex-1 text-[15px] ${p.kind === 'year' ? 'font-extrabold text-amber-400' : 'font-semibold text-white'}`}>{label}</span>
+                {current && <span className="text-xs text-neutral-500">en curso</span>}
+                <ChevronRight className="w-4 h-4 text-neutral-500" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Sheet>
+  );
+};
 
 interface MoreViewProps {
   onOpenExercises: () => void;
@@ -60,6 +93,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
 }) => {
   const [showInstall, setShowInstall] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [showInc, setShowInc] = useState(false);
+  const [showWrappedList, setShowWrappedList] = useState(false);
+  const [wrapped, setWrapped] = useState<WrappedPeriod | null>(null);
   const me = useMe();
   const stats = React.useMemo(() => buildPublicStats().summary, []);
   const mascot = React.useMemo(() => getMascot(storage.getWorkoutHistory()), []);
@@ -91,6 +127,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
           <MenuRow icon={ic(<BookOpen className="w-[18px] h-[18px]" />)} label="Ejercicios" value="Catálogo y vídeos" chevron onClick={onOpenExercises} />
           <MenuRow icon={ic(<Layers className="w-[18px] h-[18px]" />)} label="Herramientas" value="Discos, 1RM" chevron onClick={onOpenTools} />
           <MenuRow icon={ic(<Sparkles className="w-[18px] h-[18px]" />)} label="Compartir para revisar" value="IA o entrenador" chevron onClick={() => setShowReview(true)} />
+          <MenuRow icon={ic(<Gift className="w-[18px] h-[18px]" />)} label="Tus resúmenes" value="Mes y año" chevron onClick={() => setShowWrappedList(true)} />
+          <MenuRow icon={ic(<SlidersHorizontal className="w-[18px] h-[18px]" />)} label="Saltos de peso" value="De tu gimnasio" chevron onClick={() => setShowInc(true)} />
         </ListGroup>
       </section>
 
@@ -108,6 +146,16 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <p className="text-center text-xs text-neutral-600">IronTrack · versión {APP_VERSION_NAME}</p>
 
       <InstallGuide open={showInstall} onClose={() => setShowInstall(false)} />
+      <IncrementsSheet open={showInc} onClose={() => setShowInc(false)} />
+      <WrappedList
+        open={showWrappedList}
+        onClose={() => setShowWrappedList(false)}
+        onPick={(p) => {
+          setShowWrappedList(false);
+          setWrapped(p);
+        }}
+      />
+      {wrapped && <WrappedModal period={wrapped} onClose={() => setWrapped(null)} />}
       {showReview && <ReviewExportModal onClose={() => setShowReview(false)} />}
     </div>
   );

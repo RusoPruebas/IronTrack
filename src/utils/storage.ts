@@ -18,6 +18,7 @@ const KEYS = {
   CABLE_PRS: 'irontrack_cable_prs',
   DELETED: 'irontrack_deleted',
   ROUTINES_ORDER_AT: 'irontrack_routines_order_at',
+  WEEK_PLAN: 'irontrack_week_plan',
 };
 
 /** Lo borrado se recuerda (id → cuándo) para que otro móvil no lo vuelva a traer al sincronizar */
@@ -53,6 +54,8 @@ export interface AppSettings {
   notificationsEnabled: boolean;
   notificationTime: string; // e.g. "19:00"
   notificationTone: 'savage' | 'friendly' | 'streak';
+  /** Saltos de peso de tu gimnasio (kg). Si falta uno se usa lo típico. */
+  increments?: Partial<Record<'barra' | 'mancuernas' | 'maquina' | 'polea' | 'kettlebell', number>>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -402,6 +405,34 @@ export class StorageService {
     return [];
   }
 
+  /** Últimas sesiones de un ejercicio (la más reciente primero) con sus series hechas */
+  getRecentSessionsForExercise(exerciseId: string, cableId?: string | null, n = 4): { date: number; sets: { weight: number; reps: number; type?: any; rir?: number }[] }[] {
+    const out: { date: number; sets: { weight: number; reps: number; type?: any; rir?: number }[] }[] = [];
+    for (const workout of this.getWorkoutHistory()) {
+      const ex = workout.exercises.find((e) => sameExercise(e, exerciseId, cableId));
+      if (!ex) continue;
+      const sets = ex.sets
+        .filter((st) => st.completed && (st.weight > 0 || st.reps > 0))
+        .map((st) => ({ weight: st.weight, reps: st.reps, type: st.type, rir: st.rir ?? (typeof st.rpe === 'number' ? Math.max(0, Math.round(10 - st.rpe)) : undefined) }));
+      if (sets.length === 0) continue;
+      out.push({ date: workout.startTime, sets });
+      if (out.length >= n) break;
+    }
+    return out;
+  }
+
+  /** Nota de la última vez (mira las 3 últimas sesiones del ejercicio) */
+  getLastNoteForExercise(exerciseId: string): string | undefined {
+    let seen = 0;
+    for (const workout of this.getWorkoutHistory()) {
+      const ex = workout.exercises.find((e) => e.exerciseId === exerciseId && e.sets.some((st) => st.completed));
+      if (!ex) continue;
+      if (ex.notes?.trim()) return ex.notes.trim();
+      if (++seen >= 3) break;
+    }
+    return undefined;
+  }
+
   // Get detailed information of the last workout for an exercise
   getLastWorkoutForExercise(exerciseId: string): {
     workoutTitle: string;
@@ -611,6 +642,7 @@ export class StorageService {
       cablePersonalRecords: localStorage.getItem(KEYS.CABLE_PRS),
       deleted: localStorage.getItem(KEYS.DELETED),
       routinesOrderAt: localStorage.getItem(KEYS.ROUTINES_ORDER_AT),
+      weekPlan: localStorage.getItem(KEYS.WEEK_PLAN),
     };
     return JSON.stringify(data, null, 2);
   }
@@ -628,6 +660,7 @@ export class StorageService {
       if (parsed.cablePersonalRecords) localStorage.setItem(KEYS.CABLE_PRS, parsed.cablePersonalRecords);
       if (parsed.deleted) localStorage.setItem(KEYS.DELETED, parsed.deleted);
       if (parsed.routinesOrderAt) localStorage.setItem(KEYS.ROUTINES_ORDER_AT, parsed.routinesOrderAt);
+      if (parsed.weekPlan) localStorage.setItem(KEYS.WEEK_PLAN, parsed.weekPlan);
       return true;
     } catch {
       return false;
@@ -644,6 +677,7 @@ export class StorageService {
     localStorage.removeItem(KEYS.USER_PROFILE);
     localStorage.removeItem(KEYS.CABLES);
     localStorage.removeItem(KEYS.CABLE_PRS);
+    localStorage.removeItem(KEYS.WEEK_PLAN);
     localStorage.setItem('irontrack_clean_v3', 'true');
   }
 

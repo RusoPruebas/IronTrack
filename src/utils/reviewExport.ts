@@ -1,3 +1,4 @@
+import { typesSummary } from './setTypes';
 import { CompletedWorkout, RoutineTemplate, WorkoutSet } from '../types/gym';
 import { storage } from './storage';
 import { formatRepRange } from './progression';
@@ -64,7 +65,7 @@ function routineBlock(r: RoutineTemplate, names: Record<string, string>) {
     if (e.supersetId && ss[e.supersetId]) extras.push(`superserie ${ss[e.supersetId]}`);
     const cable = storage.getCableName(e.cableId);
     if (cable) extras.push(`polea: ${cable}`);
-    lines.push(`  ${i + 1}. ${names[e.exerciseId] || 'Ejercicio personalizado'} — ${e.targetSets} × ${reps}${extras.length ? ` · ${extras.join(' · ')}` : ''}`);
+    lines.push(`  ${i + 1}. ${names[e.exerciseId] || 'Ejercicio personalizado'} — ${e.setTypes?.some((t) => t !== 'normal') ? `${typesSummary(e.setTypes, e.targetSets)} series` : e.targetSets} × ${reps}${extras.length ? ` · ${extras.join(' · ')}` : ''}`);
     if (e.notes) lines.push(`     Nota: ${e.notes}`);
   });
   return lines.join('\n');

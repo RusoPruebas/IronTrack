@@ -8,7 +8,7 @@
 
 Sin anuncios, sin suscripciones y con tus datos en tu móvil.
 
-![Versión](https://img.shields.io/badge/versión-2.2-F5A524?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-2.3-F5A524?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-APK-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Web](https://img.shields.io/badge/iPhone%20y%20PC-web-0B0B0C?style=flat-square&logo=safari&logoColor=white)
 
@@ -31,9 +31,9 @@ Sin anuncios, sin suscripciones y con tus datos en tu móvil.
 **Entrenar**
 - Unos 200 ejercicios con músculos principales y secundarios, y rutinas de ejemplo (PPL, Torso/Pierna, Arnold…) para empezar.
 - Rutinas propias con carpetas, rango de repeticiones, descanso, superseries y notas.
-- "Hoy toca": te sugiere la siguiente rutina según lo que has hecho.
+- "Hoy toca" y **Tu semana**: asigna rutinas a días o deja que rote sola.
 - Entreno en vivo: series de calentamiento, normales, al fallo y drop sets, con RIR, el peso y las repeticiones de la última vez, temporizador de descanso con vibración y sonido.
-- **Sobrecarga progresiva** (doble progresión): te dice cuándo subir peso, cuánto según el material y cuándo mantener.
+- **Sobrecarga progresiva**: mira tus últimas sesiones y te dice cuándo subir, mantener, bajar o hacer una semana de descarga.
 - Herramientas: calculadora de discos y de 1RM, y poleas del gimnasio guardadas por separado.
 
 **Progresar**
@@ -41,6 +41,7 @@ Sin anuncios, sin suscripciones y con tus datos en tu móvil.
 - Evolución por ejercicio (1RM estimado, peso máximo, volumen), volumen semanal, calendario de constancia y récords.
 - Niveles, logros y rangos por ejercicio según tu peso corporal.
 - **Mancuerna de racha**: una mascota que crece con las semanas seguidas que entrenas (6 fases) y se preocupa si a mitad de semana no has ido.
+- **Resumen del mes y del año** tipo Wrapped, con imagen para compartir.
 - **Compartir para revisar**: exporta tus rutinas y pesos en un texto listo para pasárselo a una IA o a un entrenador.
 
 **Con amigos**
@@ -108,6 +109,8 @@ src/
     cloudSync.ts          Unión de datos entre móviles
     friendsApi.ts         Cuentas, amigos y sincronización con Supabase
     progression.ts        Sobrecarga progresiva
+    schedule.ts           Tu semana (qué rutina toca cada día)
+    wrapped.ts            Resumen del mes y del año
     stats.ts              Estadísticas y carga por músculo
     mascot.ts             Lógica de la mancuerna de racha
     reviewExport.ts       Texto de "Compartir para revisar"
@@ -154,6 +157,14 @@ El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Novedades
 
+**2.3**
+- **Tu semana:** asigna cada rutina a un día. Los días de descanso no hay aviso y "Hoy toca" (también en el widget) sigue tu calendario.
+- **Resumen del mes y del año** en historias, con imagen para compartir.
+- **Sobrecarga más lista:** detecta estancamientos (descarga), fallos seguidos, vueltas tras un parón y caídas entre series, con los saltos de peso de tu gimnasio.
+- **Tipos de serie en la rutina:** calentamiento, drop set o al fallo ya preparados al empezar, con el peso calculado solo.
+- **Notas:** se ven en el Historial, sale la nota de la última vez y se pueden fijar en la rutina.
+- La mancuerna avisa si a partir del jueves aún no has entrenado.
+
 **2.2**
 - Sincronización entre móviles.
 - Mapa muscular semanal con lo que te falta.
@@ -168,9 +179,3 @@ El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 **2.0**
 - 200 ejercicios, reacciones y comentarios, copiar rutinas de amigos, superseries y drop sets, RIR, vídeos compartidos y aviso de versión.
-
-## Próximamente (2.3)
-
-- Asignar cada rutina a un día de la semana (sin avisos en los días de descanso).
-- Resumen del mes y del año tipo "Wrapped".
-- Sobrecarga progresiva más lista: detecta estancamientos, parones y caídas entre series.

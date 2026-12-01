@@ -1,6 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { NOTIFICATION_PHRASES, NotificationPhrase } from '../data/notificationPhrases';
+import { NOTIFICATION_PHRASES, MASCOT_PHRASES, NotificationPhrase } from '../data/notificationPhrases';
+import { activePlan, routineForDate, startOfWeek, todayStatus, weekdayIndex } from './schedule';
+import { getMascot } from './mascot';
 
 const DAILY_REMINDER_ID = 1001;
 const REST_END_ID = 2001;
@@ -208,16 +210,52 @@ class NotificationService {
       // Si hoy ya has entrenado, hoy no te molesta: empieza mañana
       const now = new Date();
       const startOffset = storage.hasTrainedToday() ? 1 : 0;
+      const routines = storage.getRoutines();
+      const history = storage.getWorkoutHistory();
+      const plan = activePlan(routines);
+      const today = plan ? todayStatus(routines, history, now) : null;
+      // Racha en juego: a partir del jueves sin haber entrenado esta semana
+      const monday = startOfWeek(now).getTime();
+      const trainedThisWeek = history.some((w) => w.startTime >= monday);
+      const streak = getMascot(history).streak;
 
       const notifications = [];
       for (let d = startOffset; d < DAILY_DAYS_AHEAD + startOffset; d++) {
         const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, targetHour, targetMin, 0, 0);
         if (at.getTime() <= now.getTime()) continue;
         const phrase = getPhraseForDate(at);
+        let title = phrase.title;
+        let body = phrase.body;
+
+        // Con "Tu semana": solo los días que toca entrenar, diciendo qué toca
+        if (plan) {
+          let routineTitle: string | null = null;
+          let shifted = false;
+          if (d === 0) {
+            if (!today || today.kind !== 'train') continue;
+            routineTitle = today.routine.title;
+            shifted = today.shifted;
+          } else {
+            const r = routineForDate(routines, at);
+            if (!r) continue;
+            routineTitle = r.title;
+          }
+          title = shifted ? `💪 Te quedó pendiente ${routineTitle}` : `💪 Hoy toca ${routineTitle}`;
+        }
+
+        // La mancuerna se preocupa (solo esta semana, si aún no has entrenado)
+        const sameWeek = at.getTime() < monday + 7 * 86400000;
+        if (sameWeek && !trainedThisWeek && streak > 0 && weekdayIndex(at) >= 3) {
+          const mp = MASCOT_PHRASES[(weekdayIndex(at) - 3) % MASCOT_PHRASES.length];
+          if (!plan) title = mp.title;
+          body = mp.body.replace('{weeks}', String(streak));
+          if (plan) body = `${mp.title.replace(/^\S+\s/, '')}. ${body}`;
+        }
+
         notifications.push({
           id: DAILY_REMINDER_ID + d,
-          title: phrase.title,
-          body: phrase.body,
+          title,
+          body,
           schedule: { at, allowWhileIdle: true },
         });
       }

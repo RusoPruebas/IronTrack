@@ -29,7 +29,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * Puente entre la app (JavaScript) y los widgets:
  *  - update(): guarda los datos y redibuja los widgets.
  *  - consumeAction(): devuelve la acción pulsada en un widget (p. ej. "Empezar").
- *  - saveFile(): guarda un archivo de texto (copia de seguridad) en Descargas o lo comparte.
+ *  - saveFile(): guarda un archivo (copia de seguridad o imagen del resumen) en Descargas/galería o lo comparte.
  */
 @CapacitorPlugin(name = "IronWidget")
 public class IronWidgetPlugin extends Plugin {
@@ -161,6 +161,7 @@ public class IronWidgetPlugin extends Plugin {
         final String data = call.getString("data");
         final String mode = call.getString("mode", "share");
         final String mime = call.getString("mimeType", "application/json");
+        final boolean isBase64 = Boolean.TRUE.equals(call.getBoolean("base64", false));
         String rawName = call.getString("name", "irontrack-backup.json");
         final String name = rawName.replaceAll("[^A-Za-z0-9._-]", "_");
         if (data == null) {
@@ -170,7 +171,36 @@ public class IronWidgetPlugin extends Plugin {
         final Context ctx = getContext();
         new Thread(() -> {
             try {
-                byte[] bytes = data.getBytes(StandardCharsets.UTF_8);
+                byte[] bytes;
+                if (isBase64) {
+                    String b64 = data.contains(",") ? data.substring(data.indexOf(',') + 1) : data;
+                    bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                } else {
+                    bytes = data.getBytes(StandardCharsets.UTF_8);
+                }
+                boolean image = mime.startsWith("image/");
+                if ("downloads".equals(mode) && image && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // Imágenes: a la galería (Imágenes/IronTrack)
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/IronTrack");
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    Uri uri = ctx.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) throw new Exception("No se pudo crear la imagen");
+                    try (OutputStream out = ctx.getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new Exception("No se pudo escribir la imagen");
+                        out.write(bytes);
+                    }
+                    values.clear();
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    ctx.getContentResolver().update(uri, values, null, null);
+                    JSObject ret = new JSObject();
+                    ret.put("saved", "gallery");
+                    ret.put("name", name);
+                    call.resolve(ret);
+                    return;
+                }
                 if ("downloads".equals(mode) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, name);
@@ -206,7 +236,7 @@ public class IronWidgetPlugin extends Plugin {
                 send.putExtra(Intent.EXTRA_SUBJECT, name);
                 send.setClipData(ClipData.newRawUri(name, uri));
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                final Intent chooser = Intent.createChooser(send, "Guardar o enviar la copia");
+                final Intent chooser = Intent.createChooser(send, image ? "Compartir" : "Guardar o enviar la copia");
                 chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 if (getActivity() == null) throw new Exception("La app no está abierta");
                 getActivity().runOnUiThread(() -> {

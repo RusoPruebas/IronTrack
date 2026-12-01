@@ -1,3 +1,4 @@
+import { fitTypes, storedTypes, typesSummary } from '../../utils/setTypes';
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy, RefreshCw, Check } from 'lucide-react';
@@ -40,6 +41,11 @@ function diffWithRoutine(routine: RoutineTemplate, workout: CompletedWorkout): s
     if (!old) return;
     if (old.targetSets !== we.sets.length) {
       changes.push(`${we.exercise.name}: ${old.targetSets} → ${we.sets.length} series`);
+    } else if (
+      fitTypes(old.setTypes, old.targetSets).join() !== we.sets.map((s) => s.type || 'normal').join() &&
+      (old.setTypes || we.sets.some((s) => s.type && s.type !== 'normal'))
+    ) {
+      changes.push(`${we.exercise.name}: tipos de serie (${typesSummary(we.sets.map((s) => s.type || 'normal'), we.sets.length)})`);
     }
     if (we.exercise.equipment === 'polea' && (old.cableId || undefined) !== (we.cableId || undefined)) {
       changes.push(`${we.exercise.name}: ahora en ${storage.getCableName(we.cableId) || 'polea sin especificar'}`);
@@ -59,6 +65,7 @@ function buildUpdatedRoutine(routine: RoutineTemplate, workout: CompletedWorkout
       return {
         exerciseId: we.exerciseId,
         targetSets: we.sets.length,
+        setTypes: storedTypes(we.sets.map((s) => s.type || 'normal'), we.sets.length),
         defaultReps: old?.defaultReps ?? we.repsMax ?? firstDone?.reps ?? 10,
         defaultWeight: old?.defaultWeight ?? firstDone?.weight ?? 0,
         restSeconds: we.restSeconds ?? old?.restSeconds ?? 90,
@@ -165,6 +172,7 @@ export const WorkoutCompleteModal: React.FC<WorkoutCompleteModalProps> = ({
         exercises: workout.exercises.map((e) => ({
           exerciseId: e.exerciseId,
           targetSets: e.sets.filter((s) => s.completed).length || 3,
+          setTypes: storedTypes(e.sets.filter((s) => s.completed).map((s) => s.type || 'normal'), e.sets.filter((s) => s.completed).length),
           defaultReps: e.sets.find((s) => s.completed)?.reps || 10,
           defaultWeight: e.sets.find((s) => s.completed)?.weight || 20,
           restSeconds: e.restSeconds ?? 90,

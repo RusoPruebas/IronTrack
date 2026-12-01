@@ -14,10 +14,10 @@ export const RANGE_OPTIONS: { id: RangeKey; label: string; days: number | null }
 
 export const e1rm = (weight: number, reps: number) => (reps > 0 ? weight * (1 + reps / 30) : 0);
 
-const workingSets = (sets: WorkoutSet[] | undefined) =>
+export const workingSets = (sets: WorkoutSet[] | undefined) =>
   (sets || []).filter((s) => s.completed && s.type !== 'calentamiento' && s.reps > 0);
 
-const workoutTime = (w: CompletedWorkout) => w.endTime || w.startTime;
+export const workoutTime = (w: CompletedWorkout) => w.endTime || w.startTime;
 
 /** Lunes 00:00 de la semana de esa fecha (hora local) */
 export function startOfWeek(t: number): number {

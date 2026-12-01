@@ -23,6 +23,7 @@ interface Backup {
   cablePersonalRecords?: string | null;
   deleted?: string | null;
   routinesOrderAt?: string | null;
+  weekPlan?: string | null;
 }
 
 const parse = <T,>(s: string | null | undefined, fallback: T): T => {
@@ -102,6 +103,11 @@ export function mergeBackups(localStr: string, cloudStr: string): string {
   const cp = parse<UserProfile | null>(C.userProfile, null);
   const profile = lp && cp ? ((cp.updatedAt || 0) > (lp.updatedAt || 0) ? cp : lp) : lp || cp;
 
+  // Plan semanal: el último cambio
+  const lw = parse<{ updatedAt?: number } | null>(L.weekPlan, null);
+  const cw = parse<{ updatedAt?: number } | null>(C.weekPlan, null);
+  const weekPlan = lw && cw ? ((cw.updatedAt || 0) > (lw.updatedAt || 0) ? C.weekPlan : L.weekPlan) : L.weekPlan || C.weekPlan || null;
+
   const merged: Backup = {
     version: 1,
     exportDate: new Date().toISOString(),
@@ -115,6 +121,7 @@ export function mergeBackups(localStr: string, cloudStr: string): string {
     cables: cables.length || L.cables || C.cables ? JSON.stringify(cables) : null,
     cablePersonalRecords: L.cablePersonalRecords ?? C.cablePersonalRecords ?? null,
     deleted: JSON.stringify(tomb),
+    weekPlan,
     routinesOrderAt: String(Math.max(Number(L.routinesOrderAt || 0), Number(C.routinesOrderAt || 0)) || '') || null,
   };
   return JSON.stringify(merged, null, 2);
@@ -123,7 +130,7 @@ export function mergeBackups(localStr: string, cloudStr: string): string {
 /** Huella del contenido (sin la fecha de exportación) para saber si algo ha cambiado */
 export function contentKey(backupStr: string): string {
   const b = parse<Backup>(backupStr, {});
-  const pick = [b.customExercises, b.routines, b.workoutHistory, b.userProfile, b.cables, b.deleted, b.routinesOrderAt];
+  const pick = [b.customExercises, b.routines, b.workoutHistory, b.userProfile, b.cables, b.deleted, b.routinesOrderAt, b.weekPlan];
   const s = JSON.stringify(pick);
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
