@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Dumbbell, Trophy, Info, History, ArrowUpRight, Flame, Play, Activity } from 'lucide-react';
 import { Exercise } from '../../types/gym';
-import { storage } from '../../utils/storage';
+import { storage, gymDependent } from '../../utils/storage';
 import { calculate1RM } from '../../utils/calculator';
 import { MuscleMap } from '../MuscleMap/MuscleMap';
 import { ExerciseVideoModal } from './ExerciseVideoModal';
@@ -22,18 +22,56 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'stats' | 'muscles' | 'video'>('stats');
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+  const [ctx, setCtx] = useState<string | null | undefined>(undefined); // undefined = sin elegir (se pone el de ahora)
 
   if (!isOpen) return null;
 
-  const prRecords = storage.getPersonalRecords();
-  const pr = prRecords[exercise.id];
   const history = storage.getWorkoutHistory();
   const profile = storage.getUserProfile();
+
+  // Máquinas y poleas: cada polea o gimnasio pesa distinto, así que se ven por separado
+  const isCable = exercise.equipment === 'polea';
+  const multiGym = storage.getGyms().length > 1;
+  const ctxOf = (w: { gymId?: string }, cableId?: string) =>
+    isCable ? (cableId ? `c:${cableId}` : 'c:') : `g:${storage.gymOfWorkout(w) || ''}`;
+  const ctxLabel = (key: string) => {
+    if (key.startsWith('c:')) {
+      const id = key.slice(2);
+      if (!id) return 'Sin polea';
+      const cab = storage.getAllCables().find((c) => c.id === id);
+      const gym = multiGym && cab ? storage.getGymName(cab.gymId) : undefined;
+      return `${cab?.name || 'Polea'}${gym ? ` · ${gym}` : ''}`;
+    }
+    return storage.getGymName(key.slice(2)) || 'Gimnasio';
+  };
+  const ctxCounts = new Map<string, number>();
+  if (gymDependent(exercise.equipment)) {
+    history.forEach((w) =>
+      w.exercises.forEach((e) => {
+        if (e.exerciseId === exercise.id && e.sets.some((st) => st.completed)) {
+          const k = ctxOf(w, e.cableId);
+          ctxCounts.set(k, (ctxCounts.get(k) || 0) + 1);
+        }
+      })
+    );
+  }
+  const contexts = [...ctxCounts.keys()];
+  const showCtx = contexts.length > 1;
+  const nowKey = isCable
+    ? (() => {
+        const c = storage.getLastCableForExercise(exercise.id);
+        return c ? `c:${c}` : undefined;
+      })()
+    : `g:${storage.getCurrentGymId() || ''}`;
+  const activeCtx: string | null = !showCtx ? null : ctx !== undefined ? ctx : nowKey && contexts.includes(nowKey) ? nowKey : null;
+
+  const prRecords = storage.getPersonalRecords();
+  const pr = activeCtx ? undefined : prRecords[exercise.id];
 
   // Find past sets for this exercise across workouts
   const pastSetsLog: { date: string; weight: number; reps: number; isPr?: boolean }[] = [];
   history.forEach((w) => {
-    const exMatch = w.exercises.find((e) => e.exerciseId === exercise.id);
+    const exMatch = w.exercises.find((e) => e.exerciseId === exercise.id && (!activeCtx || ctxOf(w, e.cableId) === activeCtx));
     if (exMatch) {
       const dateStr = new Date(w.endTime).toLocaleDateString('es-ES', {
         day: 'numeric',
@@ -52,8 +90,9 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
     }
   });
 
-  const bestWeight = pr ? pr.maxWeight : pastSetsLog.length > 0 ? Math.max(...pastSetsLog.map((s) => s.weight)) : 0;
-  const bestReps = pr ? pr.maxWeightReps : 8;
+  const heaviest = pastSetsLog.reduce<{ weight: number; reps: number } | null>((m, x) => (!m || x.weight > m.weight || (x.weight === m.weight && x.reps > m.reps) ? x : m), null);
+  const bestWeight = pr ? pr.maxWeight : heaviest?.weight || 0;
+  const bestReps = pr ? pr.maxWeightReps : heaviest?.reps || 8;
   const calc1rm = calculate1RM(bestWeight, bestReps);
 
   // Check if this exercise matches one of the benchmark lifts for rank
@@ -133,6 +172,25 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
           {/* Tab 1: Stats & 1RM */}
           {activeTab === 'stats' && (
             <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
+              {showCtx && (
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    {isCable ? 'Cada polea pesa distinto' : 'Cada gimnasio pesa distinto'}
+                  </span>
+                  <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-1">
+                    {[null, ...contexts].map((k) => (
+                      <button
+                        key={k ?? 'all'}
+                        onClick={() => setCtx(k)}
+                        aria-pressed={activeCtx === k}
+                        className={`shrink-0 h-8 px-3 rounded-full text-[13px] font-semibold ${activeCtx === k ? 'bg-white text-neutral-950' : 'bg-neutral-800 text-neutral-300'}`}
+                      >
+                        {k === null ? 'Todas' : ctxLabel(k)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {/* Strength Rank Card if applicable */}
               {rankResult && (
                 <div className={`p-4 bg-neutral-900 ${rankResult.color.split(' ').filter((c) => c.startsWith('border-')).join(' ')} border rounded-2xl flex items-center justify-between`}>

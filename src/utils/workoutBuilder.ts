@@ -1,5 +1,5 @@
 import { Exercise, RoutineTemplate, SetType, WorkoutExercise, WorkoutSet } from '../types/gym';
-import { storage } from './storage';
+import { storage, gymDependent } from './storage';
 import { weightIncrement } from './progression';
 import { fitTypes } from './setTypes';
 
@@ -24,7 +24,13 @@ export function buildSets(
   fallback: { weight: number; reps: number },
   types?: SetType[]
 ): WorkoutSet[] {
-  const prevSets = storage.getPreviousSetsForExercise(exercise.id, cableFilterFor(exercise, cableId));
+  let prevSets = storage.getPreviousSetsForExercise(exercise.id, cableFilterFor(exercise, cableId));
+  // Primera vez en este gimnasio: los pesos de otro gimnasio como referencia (sin "Anterior")
+  let fromOtherGym = false;
+  if (prevSets.length === 0 && gymDependent(exercise.equipment) && storage.getGyms().length > 1) {
+    prevSets = storage.getPreviousSetsForExercise(exercise.id, undefined, null);
+    fromOtherGym = prevSets.length > 0;
+  }
   if (!types || !types.some((t) => t !== 'normal')) {
     return Array.from({ length: Math.max(1, count) }).map((_, idx) => {
       const p = prevSets[idx] || (prevSets.length > 0 ? prevSets[prevSets.length - 1] : null);
@@ -34,8 +40,8 @@ export function buildSets(
         weight: p ? p.weight : fallback.weight,
         reps: p ? p.reps : fallback.reps,
         completed: false,
-        previousWeight: p?.weight,
-        previousReps: p?.reps,
+        previousWeight: fromOtherGym ? undefined : p?.weight,
+        previousReps: fromOtherGym ? undefined : p?.reps,
       };
     });
   }
@@ -45,7 +51,7 @@ export function buildSets(
   const prevWork = prevSets.filter((p) => p.type !== 'calentamiento' && p.type !== 'dropset');
   const workW = prevWork.length ? Math.max(...prevWork.map((p) => p.weight)) : fallback.weight;
   const workR = prevWork[0]?.reps ?? fallback.reps;
-  const step = weightIncrement(exercise.equipment, workW, storage.getSettings().increments);
+  const step = weightIncrement(exercise.equipment, workW, storage.getIncrements());
   const round = (w: number) => Math.max(0, Math.round(w / step) * step);
   const warmCount = types.filter((t) => t === 'calentamiento').length;
   const WARM_PCT: Record<number, number[]> = { 1: [0.6], 2: [0.5, 0.7], 3: [0.4, 0.6, 0.8] };
@@ -80,10 +86,17 @@ export function buildSets(
       weight,
       reps,
       completed: false,
-      previousWeight: p?.weight,
-      previousReps: p?.reps,
+      previousWeight: fromOtherGym ? undefined : p?.weight,
+      previousReps: fromOtherGym ? undefined : p?.reps,
     };
   });
+}
+
+/** Nombre del gimnasio del que vendrían los pesos de referencia (primera vez aquí en máquina o polea) */
+export function refGymFor(exercise: Exercise, cableId?: string): string | undefined {
+  if (!gymDependent(exercise.equipment) || storage.getGyms().length < 2) return undefined;
+  if (storage.getPreviousSetsForExercise(exercise.id, cableFilterFor(exercise, cableId)).length > 0) return undefined;
+  return storage.getLastGymNameForExercise(exercise.id);
 }
 
 /** Nota de la última vez, salvo que ya sea la nota fija de la rutina */
@@ -97,7 +110,9 @@ export function buildFromRoutineItem(reItem: RoutineExercise, exercise: Exercise
   const repsMax = reItem.repsMax ?? reItem.defaultReps;
   const repsMin = reItem.repsMin ?? reItem.defaultReps;
   const cableId =
-    exercise.equipment === 'polea' ? reItem.cableId ?? storage.getLastCableForExercise(exercise.id) : undefined;
+    exercise.equipment === 'polea'
+      ? (reItem.cableId && storage.isCableHere(reItem.cableId) ? reItem.cableId : storage.getLastCableForExercise(exercise.id))
+      : undefined;
   const prevCount = storage.getPreviousSetsForExercise(exercise.id, cableFilterFor(exercise, cableId)).length;
   return {
     id: `we_${uid()}`,
@@ -117,6 +132,7 @@ export function buildFromRoutineItem(reItem: RoutineExercise, exercise: Exercise
     repsMax,
     cableId,
     supersetId: reItem.supersetId,
+    refGym: refGymFor(exercise, cableId),
   };
 }
 
@@ -144,5 +160,17 @@ export function buildFreshExercise(exercise: Exercise): WorkoutExercise {
     repsMin,
     repsMax,
     cableId,
+    refGym: refGymFor(exercise, cableId),
   };
+}
+
+/** Dos series de calentamiento (50 % × 10 y 70 % × 6) para un peso de trabajo, redondeadas a pesos que existen */
+export function warmupFor(exercise: Exercise, workWeight: number): { weight: number; reps: number }[] {
+  const step = weightIncrement(exercise.equipment, workWeight, storage.getIncrements());
+  const r = (w: number) => Math.max(step, Math.round(w / step) * step);
+  const out = [
+    { weight: r(workWeight * 0.5), reps: 10 },
+    { weight: r(workWeight * 0.7), reps: 6 },
+  ];
+  return out.filter((x, i) => x.weight < workWeight && (i === 0 || x.weight > out[0].weight));
 }

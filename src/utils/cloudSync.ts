@@ -24,6 +24,8 @@ interface Backup {
   deleted?: string | null;
   routinesOrderAt?: string | null;
   weekPlan?: string | null;
+  gyms?: string | null;
+  bodyLog?: string | null;
 }
 
 const parse = <T,>(s: string | null | undefined, fallback: T): T => {
@@ -35,13 +37,14 @@ const parse = <T,>(s: string | null | undefined, fallback: T): T => {
   }
 };
 
-const emptyTomb = (): Tombstones => ({ routines: {}, workouts: {}, exercises: {} });
+const emptyTomb = (): Tombstones => ({ routines: {}, workouts: {}, exercises: {}, body: {}, gyms: {} });
 
 function mergeTombstones(a: Tombstones, b: Tombstones): Tombstones {
   const out = emptyTomb();
-  (['routines', 'workouts', 'exercises'] as const).forEach((k) => {
-    out[k] = { ...a[k] };
-    Object.entries(b[k] || {}).forEach(([id, t]) => (out[k][id] = Math.max(out[k][id] || 0, t)));
+  (['routines', 'workouts', 'exercises', 'body', 'gyms'] as const).forEach((k) => {
+    const o: Record<string, number> = { ...(a[k] || {}) };
+    Object.entries(b[k] || {}).forEach(([id, t]) => (o[id] = Math.max(o[id] || 0, t)));
+    out[k] = o;
   });
   return out;
 }
@@ -97,6 +100,8 @@ export function mergeBackups(localStr: string, cloudStr: string): string {
   };
   const custom = unionById(parse<Exercise[]>(L.customExercises, []), parse<Exercise[]>(C.customExercises, []), tomb.exercises);
   const cables = unionById(parse<CableMachine[]>(L.cables, []), parse<CableMachine[]>(C.cables, []));
+  const gyms = unionById(parse<{ id: string }[]>(L.gyms, []), parse<{ id: string }[]>(C.gyms, []), tomb.gyms || {});
+  const bodyLog = unionById(parse<{ id: string }[]>(L.bodyLog, []), parse<{ id: string }[]>(C.bodyLog, []), tomb.body || {});
 
   // Perfil: el último cambio
   const lp = parse<UserProfile | null>(L.userProfile, null);
@@ -122,6 +127,8 @@ export function mergeBackups(localStr: string, cloudStr: string): string {
     cablePersonalRecords: L.cablePersonalRecords ?? C.cablePersonalRecords ?? null,
     deleted: JSON.stringify(tomb),
     weekPlan,
+    gyms: gyms.length || L.gyms || C.gyms ? JSON.stringify(gyms) : null,
+    bodyLog: bodyLog.length || L.bodyLog || C.bodyLog ? JSON.stringify(bodyLog) : null,
     routinesOrderAt: String(Math.max(Number(L.routinesOrderAt || 0), Number(C.routinesOrderAt || 0)) || '') || null,
   };
   return JSON.stringify(merged, null, 2);
@@ -130,7 +137,7 @@ export function mergeBackups(localStr: string, cloudStr: string): string {
 /** Huella del contenido (sin la fecha de exportación) para saber si algo ha cambiado */
 export function contentKey(backupStr: string): string {
   const b = parse<Backup>(backupStr, {});
-  const pick = [b.customExercises, b.routines, b.workoutHistory, b.userProfile, b.cables, b.deleted, b.routinesOrderAt, b.weekPlan];
+  const pick = [b.customExercises, b.routines, b.workoutHistory, b.userProfile, b.cables, b.deleted, b.routinesOrderAt, b.weekPlan, b.gyms, b.bodyLog];
   const s = JSON.stringify(pick);
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;

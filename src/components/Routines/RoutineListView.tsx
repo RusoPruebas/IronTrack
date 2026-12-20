@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Play, Plus, Dumbbell, Zap, CalendarDays, Check } from 'lucide-react';
+import { Play, Plus, Dumbbell, Zap, CalendarDays, Check, MapPin } from 'lucide-react';
 import { RoutineTemplate, ActiveWorkout, WorkoutExercise } from '../../types/gym';
 import { storage } from '../../utils/storage';
 import { RoutineEditorModal } from './RoutineEditorModal';
@@ -12,6 +12,11 @@ import { haptics } from '../../utils/haptics';
 import { ReviewExportModal } from '../More/ReviewExportModal';
 import { MascotCard } from '../Mascot/Mascot';
 import { WeekPlanModal } from './WeekPlanModal';
+import { GymSheet } from '../Gyms/GymSheet';
+import { ShareRoutineSheet } from '../Share/ShareRoutineSheet';
+import { AddRoutineSheet } from '../Share/AddRoutineSheet';
+import { ReceiveRoutineModal } from '../Share/ReceiveRoutineModal';
+import { takeCodeFromUrl } from '../../utils/routineShare';
 import { WrappedModal } from '../Wrapped/WrappedModal';
 import { pendingWrapped, periodTitle, WrappedPeriod } from '../../utils/wrapped';
 import { getMascot } from '../../utils/mascot';
@@ -29,7 +34,12 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
   const [viewingRoutine, setViewingRoutine] = useState<RoutineTemplate | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [reviewFor, setReviewFor] = useState<string | null>(null);
+  const [shareFor, setShareFor] = useState<RoutineTemplate | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [receiveCode, setReceiveCode] = useState<string | null>(() => takeCodeFromUrl());
   const [planOpen, setPlanOpen] = useState(false);
+  const [gymOpen, setGymOpen] = useState(false);
+  const [gymName, setGymName] = useState(() => storage.getCurrentGym()?.name);
   const [planRev, setPlanRev] = useState(0);
   const [wrapped, setWrapped] = useState<WrappedPeriod | null>(null);
   const [wrappedRev, setWrappedRev] = useState(0);
@@ -156,7 +166,15 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
     <div className="space-y-6 max-w-2xl mx-auto">
       {/* Título */}
       <div className="flex items-center justify-between pt-1">
-        <h1 className="screen-title">Rutinas</h1>
+        <span className="min-w-0">
+          <h1 className="screen-title">Rutinas</h1>
+          {gymName && (
+            <button onClick={() => setGymOpen(true)} className="-mt-0.5 flex items-center gap-1 text-[13px] font-semibold text-neutral-400 active:text-white">
+              <MapPin className="w-3.5 h-3.5 text-amber-400" />
+              {gymName}
+            </button>
+          )}
+        </span>
         <span className="flex items-center gap-2">
         <button
           onClick={() => setPlanOpen(true)}
@@ -166,7 +184,7 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
           Tu semana
         </button>
         <button
-          onClick={() => openEditor(null)}
+          onClick={() => setAddOpen(true)}
           aria-label="Nueva rutina"
           className="w-10 h-10 rounded-xl bg-neutral-900 text-white flex items-center justify-center active:bg-neutral-800"
         >
@@ -386,6 +404,36 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
           onDuplicate={handleDuplicateRoutine}
           onDelete={handleDeleteRoutine}
           onReview={(r) => setReviewFor(r.id)}
+          onShare={(r) => setShareFor(r)}
+        />
+      )}
+
+      <ShareRoutineSheet routine={shareFor} onClose={() => setShareFor(null)} />
+      <AddRoutineSheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onCreate={() => {
+          setAddOpen(false);
+          openEditor(null);
+        }}
+        onCode={(c) => {
+          setAddOpen(false);
+          setReceiveCode(c);
+        }}
+      />
+      {receiveCode && (
+        <ReceiveRoutineModal
+          code={receiveCode}
+          onClose={() => setReceiveCode(null)}
+          onSaved={(r) => {
+            setReceiveCode(null);
+            setRoutines(storage.getRoutines());
+            setViewingRoutine(r);
+          }}
+          onStart={(r) => {
+            setReceiveCode(null);
+            handleStartRoutine(r);
+          }}
         />
       )}
 
@@ -398,6 +446,8 @@ export const RoutineListView: React.FC<RoutineListViewProps> = ({ onStartWorkout
           }}
         />
       )}
+
+      <GymSheet open={gymOpen} onClose={() => setGymOpen(false)} onChanged={() => setGymName(storage.getCurrentGym()?.name)} />
 
       {planOpen && <WeekPlanModal routines={routines} onClose={() => setPlanOpen(false)} onChanged={() => setPlanRev((n) => n + 1)} />}
 

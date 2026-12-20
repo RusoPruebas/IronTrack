@@ -154,6 +154,12 @@ def main():
         manifest = manifest[:idx] + '<uses-permission android:name="android.permission.VIBRATE" />\n    ' + manifest[idx:]
         changed = True
         print("✅ AndroidManifest.xml: permiso de vibración")
+    # Cámara (escanear el QR de una rutina compartida)
+    if "android.permission.CAMERA" not in manifest:
+        idx = manifest.index("<application")
+        manifest = manifest[:idx] + '<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    ' + manifest[idx:]
+        changed = True
+        print("✅ AndroidManifest.xml: permiso de cámara (QR de rutinas)")
     if changed:
         write(manifest_path, manifest, backup=True)
     else:

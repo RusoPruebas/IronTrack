@@ -1,4 +1,5 @@
-import { CompletedWorkout, MuscleGroup, WorkoutSet } from '../types/gym';
+import { CompletedWorkout, MuscleGroup, WorkoutSet, WorkoutExercise } from '../types/gym';
+import { storage, gymDependent } from './storage';
 
 const DAY = 86400000;
 
@@ -81,12 +82,46 @@ export interface ExercisePoint {
   workoutTitle: string;
 }
 
-export function exerciseSeries(history: CompletedWorkout[], exerciseId: string, from: number): ExercisePoint[] {
+/**
+ * Dónde se hizo un ejercicio, para no mezclar pesos que no se pueden comparar:
+ * en poleas, la polea; en máquinas, el gimnasio. null si da igual (barra, mancuernas…).
+ */
+export function exerciseContext(w: CompletedWorkout, e: WorkoutExercise): string | null {
+  if (!gymDependent(e.exercise?.equipment)) return null;
+  if (e.exercise.equipment === 'polea') return `c:${e.cableId || ''}`;
+  return `g:${storage.gymOfWorkout(w) || ''}`;
+}
+
+export function contextLabel(key: string): string {
+  if (key.startsWith('c:')) {
+    const id = key.slice(2);
+    if (!id) return 'Sin polea';
+    const cab = storage.getAllCables().find((c) => c.id === id);
+    const gym = storage.getGyms().length > 1 && cab ? storage.getGymName(cab.gymId) : undefined;
+    return `${cab?.name || 'Polea'}${gym ? ` · ${gym}` : ''}`;
+  }
+  return storage.getGymName(key.slice(2)) || 'Gimnasio';
+}
+
+/** Poleas o gimnasios distintos en los que has hecho un ejercicio (vacío si solo uno) */
+export function exerciseContexts(history: CompletedWorkout[], exerciseId: string): string[] {
+  const keys = new Set<string>();
+  history.forEach((w) =>
+    (w.exercises || []).forEach((e) => {
+      if (e.exerciseId !== exerciseId) return;
+      const k = exerciseContext(w, e);
+      if (k !== null && workingSets(e.sets).length) keys.add(k);
+    })
+  );
+  return keys.size > 1 ? [...keys] : [];
+}
+
+export function exerciseSeries(history: CompletedWorkout[], exerciseId: string, from: number, ctx: string | null = null): ExercisePoint[] {
   const points: ExercisePoint[] = [];
   history.forEach((w) => {
     const t = workoutTime(w);
     if (t < from) return;
-    const sets = (w.exercises || []).filter((e) => e.exerciseId === exerciseId).flatMap((e) => workingSets(e.sets));
+    const sets = (w.exercises || []).filter((e) => e.exerciseId === exerciseId && (!ctx || exerciseContext(w, e) === ctx)).flatMap((e) => workingSets(e.sets));
     const weighted = sets.filter((s) => s.weight > 0);
     if (weighted.length === 0) return;
     const best = weighted.reduce((b, s) => (e1rm(s.weight, s.reps) > e1rm(b.weight, b.reps) ? s : b));
@@ -170,7 +205,8 @@ export function prTimeline(history: CompletedWorkout[]): PrEvent[] {
     .sort((a, b) => workoutTime(a) - workoutTime(b))
     .forEach((w) => {
       (w.exercises || []).forEach((e) => {
-        const key = e.cableId ? `${e.exerciseId}@${e.cableId}` : e.exerciseId;
+        const ctx = exerciseContext(w, e);
+        const key = ctx ? `${e.exerciseId}@${ctx}` : e.exerciseId;
         const sets = workingSets(e.sets).filter((s) => s.weight > 0);
         if (sets.length === 0) return;
         const top = sets.reduce((b, s) => (s.weight > b.weight ? s : b));

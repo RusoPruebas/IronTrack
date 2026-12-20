@@ -14,18 +14,21 @@ const fmt = (n: number) => String(n).replace('.', ',');
 
 /** Más › Saltos de peso: de cuánto en cuánto sube el material de tu gimnasio */
 export const IncrementsSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
-  const [inc, setInc] = useState<Increments>(() => storage.getSettings().increments || {});
+  const [inc, setInc] = useState<Increments>(() => storage.getIncrements() || {});
+  React.useEffect(() => {
+    if (open) setInc(storage.getIncrements() || {});
+  }, [open]);
 
   const set = (key: keyof Increments, value: number | undefined) => {
     const next = { ...inc };
     if (value === undefined) delete next[key];
     else next[key] = value;
     setInc(next);
-    storage.saveSettings({ ...storage.getSettings(), increments: next });
+    storage.saveIncrements(next);
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Saltos de peso" subtitle="Para que la sobrecarga te sugiera pesos que existen en tu gimnasio">
+    <Sheet open={open} onClose={onClose} title="Saltos de peso" subtitle={storage.getCurrentGym() ? `De ${storage.getCurrentGym()!.name}: para que la sobrecarga sugiera pesos que existen` : "Para que la sobrecarga te sugiera pesos que existen en tu gimnasio"}>
       <div className="space-y-4">
         {ROWS.map((r) => (
           <div key={r.key} className="space-y-2">

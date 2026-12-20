@@ -1,4 +1,4 @@
-import { Exercise, RoutineTemplate, CompletedWorkout, ActiveWorkout, PersonalRecord, UserProfile, CableMachine, WorkoutExercise } from '../types/gym';
+import { Exercise, RoutineTemplate, CompletedWorkout, ActiveWorkout, PersonalRecord, UserProfile, CableMachine, WorkoutExercise, Gym, BodyEntry, EquipmentType } from '../types/gym';
 import { DEFAULT_EXERCISES } from '../data/defaultExercises';
 import { DEFAULT_TEMPLATES } from '../data/defaultTemplates';
 
@@ -19,6 +19,9 @@ const KEYS = {
   DELETED: 'irontrack_deleted',
   ROUTINES_ORDER_AT: 'irontrack_routines_order_at',
   WEEK_PLAN: 'irontrack_week_plan',
+  GYMS: 'irontrack_gyms',
+  CURRENT_GYM: 'irontrack_current_gym',
+  BODY_LOG: 'irontrack_body_log',
 };
 
 /** Lo borrado se recuerda (id → cuándo) para que otro móvil no lo vuelva a traer al sincronizar */
@@ -26,7 +29,12 @@ export interface Tombstones {
   routines: Record<string, number>;
   workouts: Record<string, number>;
   exercises: Record<string, number>;
+  body?: Record<string, number>;
+  gyms?: Record<string, number>;
 }
+
+/** Material cuyo peso cambia de un gimnasio a otro (máquinas y poleas) */
+export const gymDependent = (eq?: EquipmentType | string) => eq === 'maquina' || eq === 'polea' || eq === 'smith';
 
 // Clave de récord: por ejercicio, y además por polea si se ha elegido una
 export const prKeyFor = (exerciseId: string, cableId?: string) =>
@@ -45,6 +53,14 @@ const sameExercise = (e: WorkoutExercise, exerciseId: string, cableId?: string |
   return e.cableId === cableId;
 };
 
+/**
+ * Para máquinas y poleas, solo cuentan los entrenos del gimnasio actual
+ * (si tienes gimnasios creados). Barra, mancuernas y peso corporal valen en todos.
+ */
+const inCurrentGym = (w: { gymId?: string }, e: WorkoutExercise, gym: string | null, defaultGym: string | null) =>
+  !gym || !gymDependent(e.exercise?.equipment) || (w.gymId || defaultGym) === gym;
+
+
 export interface AppSettings {
   soundEnabled: boolean;
   vibrateEnabled: boolean;
@@ -56,6 +72,8 @@ export interface AppSettings {
   notificationTone: 'savage' | 'friendly' | 'streak';
   /** Saltos de peso de tu gimnasio (kg). Si falta uno se usa lo típico. */
   increments?: Partial<Record<'barra' | 'mancuernas' | 'maquina' | 'polea' | 'kettlebell', number>>;
+  /** Saltos de peso de cada gimnasio (si tienes varios) */
+  gymIncrements?: Record<string, Partial<Record<'barra' | 'mancuernas' | 'maquina' | 'polea' | 'kettlebell', number>>>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -183,8 +201,86 @@ export class StorageService {
     }
   }
 
-  // Poleas del gimnasio
-  getCables(): CableMachine[] {
+  /** Saltos de peso del gimnasio actual */
+  getIncrements(): AppSettings['increments'] {
+    const st = this.getSettings();
+    const gym = this.getCurrentGymId();
+    return (gym && st.gymIncrements?.[gym]) || st.increments || {};
+  }
+
+  saveIncrements(inc: AppSettings['increments']): void {
+    const st = this.getSettings();
+    const gym = this.getCurrentGymId();
+    if (gym) this.saveSettings({ ...st, gymIncrements: { ...(st.gymIncrements || {}), [gym]: inc || {} } });
+    else this.saveSettings({ ...st, increments: inc });
+  }
+
+  // ---------- Gimnasios ----------
+  getGyms(): Gym[] {
+    try {
+      const data = localStorage.getItem(KEYS.GYMS);
+      const list: Gym[] = data ? JSON.parse(data) : [];
+      return list.sort((a, b) => a.createdAt - b.createdAt);
+    } catch {
+      return [];
+    }
+  }
+
+  /** El primero que creaste: los entrenos antiguos (sin gimnasio) cuentan como suyos */
+  getDefaultGymId(): string | null {
+    return this.getGyms()[0]?.id || null;
+  }
+
+  /** Gimnasio en el que estás ahora (null si no usas gimnasios) */
+  getCurrentGymId(): string | null {
+    const gyms = this.getGyms();
+    if (gyms.length === 0) return null;
+    const cur = localStorage.getItem(KEYS.CURRENT_GYM);
+    return cur && gyms.some((g) => g.id === cur) ? cur : gyms[0].id;
+  }
+
+  getCurrentGym(): Gym | null {
+    const id = this.getCurrentGymId();
+    return id ? this.getGyms().find((g) => g.id === id) || null : null;
+  }
+
+  setCurrentGym(id: string): void {
+    localStorage.setItem(KEYS.CURRENT_GYM, id);
+  }
+
+  getGymName(id?: string | null): string | undefined {
+    const gid = id || this.getDefaultGymId();
+    return gid ? this.getGyms().find((g) => g.id === gid)?.name : undefined;
+  }
+
+  addGym(name: string): Gym {
+    const gyms = this.getGyms();
+    const gym: Gym = { id: `gym_${Date.now().toString(36)}`, name: name.trim().slice(0, 30), createdAt: Date.now() };
+    localStorage.setItem(KEYS.GYMS, JSON.stringify([...gyms, gym]));
+    if (gyms.length === 0) this.setCurrentGym(gym.id);
+    return gym;
+  }
+
+  renameGym(id: string, name: string): void {
+    const gyms = this.getGyms().map((g) => (g.id === id ? { ...g, name: name.trim().slice(0, 30) } : g));
+    localStorage.setItem(KEYS.GYMS, JSON.stringify(gyms));
+  }
+
+  /** Borra un gimnasio (no el primero). Sus entrenos se quedan en el historial. */
+  deleteGym(id: string): void {
+    if (id === this.getDefaultGymId()) return;
+    localStorage.setItem(KEYS.GYMS, JSON.stringify(this.getGyms().filter((g) => g.id !== id)));
+    this.markDeleted('gyms', id);
+    if (localStorage.getItem(KEYS.CURRENT_GYM) === id) localStorage.removeItem(KEYS.CURRENT_GYM);
+  }
+
+  /** Gimnasio de un entreno (los antiguos, del primero) */
+  gymOfWorkout(w: { gymId?: string }): string | null {
+    return w.gymId || this.getDefaultGymId();
+  }
+
+  // Poleas: todas las guardadas (de todos los gimnasios)
+  getAllCables(): CableMachine[] {
     try {
       const data = localStorage.getItem(KEYS.CABLES);
       return data ? JSON.parse(data) : [];
@@ -193,33 +289,73 @@ export class StorageService {
     }
   }
 
+  // Poleas del gimnasio actual
+  getCables(): CableMachine[] {
+    const gym = this.getCurrentGymId();
+    const def = this.getDefaultGymId();
+    const all = this.getAllCables();
+    return gym ? all.filter((c) => (c.gymId || def) === gym) : all;
+  }
+
   addCable(name: string): CableMachine {
-    const cable: CableMachine = { id: `cable_${Date.now().toString(36)}`, name: name.trim().slice(0, 40) };
-    const cables = [...this.getCables(), cable];
-    localStorage.setItem(KEYS.CABLES, JSON.stringify(cables));
+    const gymId = this.getCurrentGymId() || undefined;
+    const cable: CableMachine = { id: `cable_${Date.now().toString(36)}`, name: name.trim().slice(0, 40), ...(gymId ? { gymId } : {}) };
+    localStorage.setItem(KEYS.CABLES, JSON.stringify([...this.getAllCables(), cable]));
     return cable;
   }
 
   renameCable(id: string, name: string): void {
-    const cables = this.getCables().map((c) => (c.id === id ? { ...c, name: name.trim().slice(0, 40) } : c));
+    const cables = this.getAllCables().map((c) => (c.id === id ? { ...c, name: name.trim().slice(0, 40) } : c));
     localStorage.setItem(KEYS.CABLES, JSON.stringify(cables));
   }
 
   deleteCable(id: string): void {
-    const cables = this.getCables().filter((c) => c.id !== id);
-    localStorage.setItem(KEYS.CABLES, JSON.stringify(cables));
+    localStorage.setItem(KEYS.CABLES, JSON.stringify(this.getAllCables().filter((c) => c.id !== id)));
   }
 
   getCableName(id?: string): string | undefined {
     if (!id) return undefined;
-    return this.getCables().find((c) => c.id === id)?.name;
+    return this.getAllCables().find((c) => c.id === id)?.name;
+  }
+
+  /** ¿Es una polea del gimnasio actual? */
+  isCableHere(id?: string): boolean {
+    return !!id && this.getCables().some((c) => c.id === id);
+  }
+
+  // ---------- Peso corporal y medidas ----------
+  getBodyLog(): BodyEntry[] {
+    try {
+      const data = localStorage.getItem(KEYS.BODY_LOG);
+      const list: BodyEntry[] = data ? JSON.parse(data) : [];
+      return list.sort((a, b) => b.date - a.date);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Guarda (o cambia) una entrada. Si lleva peso y es la más reciente, actualiza tu peso del perfil. */
+  saveBodyEntry(entry: BodyEntry): void {
+    const list = this.getBodyLog().filter((e) => e.id !== entry.id);
+    list.push(entry);
+    localStorage.setItem(KEYS.BODY_LOG, JSON.stringify(list));
+    const latest = list.filter((e) => e.weight).sort((a, b) => b.date - a.date)[0];
+    if (latest?.weight) {
+      const profile = this.getUserProfile();
+      if (profile.bodyWeight !== latest.weight) this.saveUserProfile({ ...profile, bodyWeight: latest.weight });
+    }
+  }
+
+  deleteBodyEntry(id: string): void {
+    localStorage.setItem(KEYS.BODY_LOG, JSON.stringify(this.getBodyLog().filter((e) => e.id !== id)));
+    this.markDeleted('body', id);
   }
 
   // Última polea usada en un ejercicio (para dejarla elegida por defecto)
   getLastCableForExercise(exerciseId: string): string | undefined {
     for (const workout of this.getWorkoutHistory()) {
       const ex = workout.exercises.find((e) => e.exerciseId === exerciseId && e.sets?.some((s) => s.completed));
-      if (ex) return ex.cableId && this.getCables().some((c) => c.id === ex.cableId) ? ex.cableId : undefined;
+      if (ex && (!ex.cableId || this.isCableHere(ex.cableId))) return ex.cableId && this.isCableHere(ex.cableId) ? ex.cableId : undefined;
     }
     return undefined;
   }
@@ -239,6 +375,11 @@ export class StorageService {
       if (!workout) {
         localStorage.removeItem(KEYS.ACTIVE_WORKOUT);
       } else {
+        // El entreno se marca con el gimnasio donde estás al empezarlo
+        if (!workout.gymId) {
+          const gym = this.getCurrentGymId();
+          if (gym) workout = { ...workout, gymId: gym };
+        }
         localStorage.setItem(KEYS.ACTIVE_WORKOUT, JSON.stringify(workout));
       }
     } catch (e) {
@@ -386,10 +527,12 @@ export class StorageService {
   }
 
   // Get full array of previous sets for an exercise from the most recent workout (set by set)
-  getPreviousSetsForExercise(exerciseId: string, cableId?: string | null): { weight: number; reps: number; type?: any; rir?: number }[] {
+  getPreviousSetsForExercise(exerciseId: string, cableId?: string | null, gymId?: string | null): { weight: number; reps: number; type?: any; rir?: number }[] {
     const history = this.getWorkoutHistory();
+    const gym = gymId === undefined ? this.getCurrentGymId() : gymId;
+    const def = this.getDefaultGymId();
     for (const workout of history) {
-      const matchedEx = workout.exercises.find(e => sameExercise(e, exerciseId, cableId));
+      const matchedEx = workout.exercises.find(e => sameExercise(e, exerciseId, cableId) && inCurrentGym(workout, e, gym, def));
       if (matchedEx && matchedEx.sets && matchedEx.sets.length > 0) {
         const completedSets = matchedEx.sets.filter(s => s.completed && (s.weight > 0 || s.reps > 0));
         if (completedSets.length > 0) {
@@ -408,8 +551,10 @@ export class StorageService {
   /** Últimas sesiones de un ejercicio (la más reciente primero) con sus series hechas */
   getRecentSessionsForExercise(exerciseId: string, cableId?: string | null, n = 4): { date: number; sets: { weight: number; reps: number; type?: any; rir?: number }[] }[] {
     const out: { date: number; sets: { weight: number; reps: number; type?: any; rir?: number }[] }[] = [];
+    const gym = this.getCurrentGymId();
+    const def = this.getDefaultGymId();
     for (const workout of this.getWorkoutHistory()) {
-      const ex = workout.exercises.find((e) => sameExercise(e, exerciseId, cableId));
+      const ex = workout.exercises.find((e) => sameExercise(e, exerciseId, cableId) && inCurrentGym(workout, e, gym, def));
       if (!ex) continue;
       const sets = ex.sets
         .filter((st) => st.completed && (st.weight > 0 || st.reps > 0))
@@ -419,6 +564,12 @@ export class StorageService {
       if (out.length >= n) break;
     }
     return out;
+  }
+
+  /** Gimnasio de la última vez que hiciste un ejercicio (en cualquier gimnasio) */
+  getLastGymNameForExercise(exerciseId: string): string | undefined {
+    const w = this.getWorkoutHistory().find((x) => x.exercises.some((e) => e.exerciseId === exerciseId && e.sets.some((st) => st.completed)));
+    return w ? this.getGymName(this.gymOfWorkout(w)) : undefined;
   }
 
   /** Nota de la última vez (mira las 3 últimas sesiones del ejercicio) */
@@ -599,16 +750,16 @@ export class StorageService {
   getTombstones(): Tombstones {
     try {
       const t = JSON.parse(localStorage.getItem(KEYS.DELETED) || '{}');
-      return { routines: t.routines || {}, workouts: t.workouts || {}, exercises: t.exercises || {} };
+      return { routines: t.routines || {}, workouts: t.workouts || {}, exercises: t.exercises || {}, body: t.body || {}, gyms: t.gyms || {} };
     } catch {
-      return { routines: {}, workouts: {}, exercises: {} };
+      return { routines: {}, workouts: {}, exercises: {}, body: {}, gyms: {} };
     }
   }
 
   private markDeleted(kind: keyof Tombstones, id: string) {
     try {
       const t = this.getTombstones();
-      t[kind][id] = Date.now();
+      (t[kind] = t[kind] || {})[id] = Date.now();
       localStorage.setItem(KEYS.DELETED, JSON.stringify(t));
     } catch {
       /* nada */
@@ -643,6 +794,8 @@ export class StorageService {
       deleted: localStorage.getItem(KEYS.DELETED),
       routinesOrderAt: localStorage.getItem(KEYS.ROUTINES_ORDER_AT),
       weekPlan: localStorage.getItem(KEYS.WEEK_PLAN),
+      gyms: localStorage.getItem(KEYS.GYMS),
+      bodyLog: localStorage.getItem(KEYS.BODY_LOG),
     };
     return JSON.stringify(data, null, 2);
   }
@@ -661,6 +814,8 @@ export class StorageService {
       if (parsed.deleted) localStorage.setItem(KEYS.DELETED, parsed.deleted);
       if (parsed.routinesOrderAt) localStorage.setItem(KEYS.ROUTINES_ORDER_AT, parsed.routinesOrderAt);
       if (parsed.weekPlan) localStorage.setItem(KEYS.WEEK_PLAN, parsed.weekPlan);
+      if (parsed.gyms) localStorage.setItem(KEYS.GYMS, parsed.gyms);
+      if (parsed.bodyLog) localStorage.setItem(KEYS.BODY_LOG, parsed.bodyLog);
       return true;
     } catch {
       return false;
@@ -678,6 +833,9 @@ export class StorageService {
     localStorage.removeItem(KEYS.CABLES);
     localStorage.removeItem(KEYS.CABLE_PRS);
     localStorage.removeItem(KEYS.WEEK_PLAN);
+    localStorage.removeItem(KEYS.GYMS);
+    localStorage.removeItem(KEYS.CURRENT_GYM);
+    localStorage.removeItem(KEYS.BODY_LOG);
     localStorage.setItem('irontrack_clean_v3', 'true');
   }
 

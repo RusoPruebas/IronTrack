@@ -8,7 +8,7 @@
 
 Sin anuncios, sin suscripciones y con tus datos en tu móvil.
 
-![Versión](https://img.shields.io/badge/versión-2.3-F5A524?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-2.4-F5A524?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-APK-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Web](https://img.shields.io/badge/iPhone%20y%20PC-web-0B0B0C?style=flat-square&logo=safari&logoColor=white)
 
@@ -111,6 +111,8 @@ src/
     progression.ts        Sobrecarga progresiva
     schedule.ts           Tu semana (qué rutina toca cada día)
     wrapped.ts            Resumen del mes y del año
+    routineShare.ts       Compartir rutinas (código, enlace y QR)
+    alternatives.ts       Ejercicios alternativos
     stats.ts              Estadísticas y carga por músculo
     mascot.ts             Lógica de la mancuerna de racha
     reviewExport.ts       Texto de "Compartir para revisar"
@@ -156,6 +158,14 @@ El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
 ---
 
 ## Novedades
+
+**2.4**
+- **Gimnasios:** máquinas y poleas guardan sus pesos en cada gimnasio; barra y mancuernas valen en todos.
+- Progreso y detalle de ejercicio separados por polea o gimnasio.
+- **Compartir rutina** con código, enlace o QR, sin necesidad de ser amigos.
+- **Resumen del año especial:** mejor mes y semana, horas, evolución de tus básicos, "levantas más que el X %" y tu título del año.
+- **Peso corporal y medidas** con gráfica.
+- **Cambiar por otro** si la máquina está ocupada y **calentamiento sugerido**.
 
 **2.3**
 - **Tu semana:** asigna cada rutina a un día. Los días de descanso no hay aviso y "Hoy toca" (también en el widget) sigue tu calendario.

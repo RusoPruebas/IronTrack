@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { storage } from '../../utils/storage';
 import {
   buildWrapped,
+  buildYearExtras,
   markWrappedSeen,
   MONTHS,
   periodKey,
@@ -21,7 +22,9 @@ import { buildShareSvg } from './shareImage';
 import { saveImageFile, svgToPng } from '../../utils/widgetBridge';
 import { haptics } from '../../utils/haptics';
 
-const SLIDES = 5;
+type SlideKey = 'days' | 'kg' | 'best' | 'hours' | 'star' | 'pct' | 'evo' | 'mascot' | 'title' | 'share';
+const MONTH_SLIDES: SlideKey[] = ['days', 'kg', 'star', 'mascot', 'share'];
+const YEAR_SLIDES: SlideKey[] = ['days', 'kg', 'best', 'hours', 'star', 'pct', 'evo', 'mascot', 'title', 'share'];
 const fmtInt = (n: number) => Math.round(n).toLocaleString('es-ES');
 const fmtDec = (n: number) => (Math.round(n * 10) / 10).toLocaleString('es-ES');
 
@@ -30,10 +33,10 @@ export function fmtKg(kg: number): { value: string; unit: string } {
   return { value: fmtInt(kg), unit: 'kg' };
 }
 
-const Bars: React.FC<{ cur: number; dark?: boolean; title: string; onClose: () => void }> = ({ cur, dark, title, onClose }) => (
+const Bars: React.FC<{ cur: number; total: number; dark?: boolean; title: string; onClose: () => void }> = ({ cur, total, dark, title, onClose }) => (
   <div className="space-y-3">
-    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${SLIDES}, minmax(0, 1fr))` }}>
-      {Array.from({ length: SLIDES }, (_, i) => (
+    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}>
+      {Array.from({ length: total }, (_, i) => (
         <span
           key={i}
           className="h-[3px] rounded-full"
@@ -86,6 +89,17 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const isYear = period.kind === 'year';
+  const profile = useMemo(() => storage.getUserProfile(), []);
+  const y = useMemo(() => (isYear ? buildYearExtras(history, period.year, profile) : null), [isYear, history, period.year, profile]);
+  // Pantallas: las del año solo si hay datos para ellas
+  const slides = useMemo(
+    () =>
+      (isYear ? YEAR_SLIDES : MONTH_SLIDES).filter(
+        (k) => !(k === 'pct' && !y?.percentiles.length) && !(k === 'evo' && !y?.evolution.length) && !(k === 'best' && y?.bestMonth == null)
+      ),
+    [isYear, y]
+  );
+  const SLIDES = slides.length;
   const label = periodName(period);
   const prevLabel = periodName(previousPeriod(period));
 
@@ -125,7 +139,7 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
     setBusy(true);
     setMsg(null);
     try {
-      const svg = buildShareSvg(d, me?.display_name || me?.username || '');
+      const svg = buildShareSvg(d, me?.display_name || me?.username || '', y?.title.name);
       const png = await svgToPng(svg, 1080, 1350);
       const name = `irontrack-${periodKey(period)}.png`;
       if (Capacitor.isNativePlatform()) {
@@ -158,9 +172,12 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
   const diffText = d.daysPrev === 0 ? '' : daysDiff > 0 ? `${daysDiff} más que en ${prevLabel}.` : daysDiff < 0 ? `${-daysDiff} menos que en ${prevLabel}.` : `Igual que en ${prevLabel}.`;
   const kg = fmtKg(d.volume);
   const cmp = volumeComparison(d.volume);
-  const volPct = d.volumePrev > 0 ? Math.round(((d.volume - d.volumePrev) / d.volumePrev) * 100) : null;
+  const volPctRaw = d.volumePrev > 0 ? Math.round(((d.volume - d.volumePrev) / d.volumePrev) * 100) : null;
+  // Si el periodo anterior casi no tiene datos, el % no dice nada
+  const volPct = volPctRaw !== null && Math.abs(volPctRaw) <= 300 ? volPctRaw : null;
   const maxBucket = Math.max(1, ...d.buckets.map((b) => b.volume));
-  const amber = slide === 1;
+  const cur = slides[slide];
+  const amber = cur === 'kg' || cur === 'hours';
 
   return (
     <div
@@ -174,10 +191,10 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
         className="h-full max-w-lg mx-auto flex flex-col px-5"
         style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top))', paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
       >
-        <Bars cur={slide} dark={amber} title={periodTitle(period)} onClose={onClose} />
+        <Bars cur={slide} total={SLIDES} dark={amber} title={periodTitle(period)} onClose={onClose} />
 
         <div key={slide} className="flex-1 min-h-0 overflow-y-auto animate-screen pt-6 space-y-5">
-          {slide === 0 && (
+          {cur === 'days' && (
             <>
               <div className="px-1 space-y-1">
                 <Kicker>{isYear ? `Año ${period.year}` : `${MONTHS[period.month!]} ${period.year}`}</Kicker>
@@ -194,7 +211,7 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
             </>
           )}
 
-          {slide === 1 && (
+          {cur === 'kg' && (
             <>
               <div className="px-1 space-y-1.5">
                 <Kicker dark>Kilos levantados</Kicker>
@@ -242,7 +259,7 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
             </>
           )}
 
-          {slide === 2 && (
+          {cur === 'star' && (
             <>
               {d.star && (
                 <>
@@ -287,7 +304,7 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
             </>
           )}
 
-          {slide === 3 && (
+          {cur === 'mascot' && (
             <>
               <div className="px-1 space-y-1">
                 <Kicker>{d.stageEnd > d.stageStart ? 'Tu mancuerna ha crecido' : d.stageEnd < d.stageStart ? 'Tu mancuerna ha bajado' : 'Tu mancuerna'}</Kicker>
@@ -366,7 +383,228 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
             </>
           )}
 
-          {slide === 4 && (
+          {cur === 'best' && y && y.bestMonth !== null && (
+            <>
+              <div className="px-1 space-y-1">
+                <Kicker>Tu mejor mes</Kicker>
+                <h1 className="font-mono text-[80px] leading-[80px] font-extrabold tracking-tight capitalize">{MONTHS[y.bestMonth]}</h1>
+                <p className="text-[15px] leading-[22px] text-neutral-300">
+                  {y.months[y.bestMonth].days} días entrenados y {fmtDec(y.months[y.bestMonth].volume / 1000)} t levantadas.
+                </p>
+              </div>
+              <section aria-label="Días por mes" className="px-3.5 pt-4 pb-3 bg-neutral-900 rounded-[20px]">
+                <div className="h-[150px] grid grid-cols-12 gap-1.5 items-end">
+                  {y.months.map((m, i) => {
+                    const top = i === y.bestMonth;
+                    const max = Math.max(1, ...y.months.map((x) => x.days));
+                    return (
+                      <div key={i} className="flex flex-col items-center gap-1.5 min-w-0">
+                        <span className={`font-mono text-[13px] font-bold ${top ? 'text-amber-400' : 'text-neutral-500'}`}>{m.days || ''}</span>
+                        <span className={`w-full rounded ${top ? 'bg-amber-400' : 'bg-neutral-800'}`} style={{ height: Math.max(3, Math.round((100 * m.days) / max)) }} />
+                        <span className={`text-[11px] uppercase ${top ? 'text-white font-bold' : 'text-neutral-500'}`}>{MONTHS[i][0]}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+              {y.bestWeek && (
+                <section aria-label="Tu mejor semana" className="p-4 bg-neutral-900 rounded-[20px] space-y-3">
+                  <div>
+                    <span className="block text-xs font-bold tracking-[0.08em] uppercase text-neutral-500">Tu mejor semana</span>
+                    <span className="block text-xl font-extrabold">
+                      Del {new Date(y.bestWeek.start).getDate()} al {new Date(y.bestWeek.start + 6 * 86400000).getDate()} de{' '}
+                      {MONTHS[new Date(y.bestWeek.start + 6 * 86400000).getMonth()]}
+                    </span>
+                    <span className="block text-sm text-neutral-400">
+                      {y.bestWeek.workouts} {y.bestWeek.workouts === 1 ? 'entreno' : 'entrenos'} · {fmtDec(y.bestWeek.volume / 1000)} t
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-7">
+                    {'LMXJVSD'.split('').map((l, i) => (
+                      <span key={i} className="flex flex-col items-center gap-1.5">
+                        <span className="text-[11px] text-neutral-500">{l}</span>
+                        <span className={`w-[30px] h-[30px] rounded-[9px] ${y.bestWeek!.days[i] ? 'bg-amber-400' : 'bg-neutral-800'}`} />
+                      </span>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
+          {cur === 'hours' && y && (
+            <>
+              <div className="px-1 space-y-1">
+                <Kicker dark>Tiempo en el gimnasio</Kicker>
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-mono text-[140px] leading-[130px] font-extrabold tracking-tight">{y.hours}</span>
+                  <span className="text-[30px] font-extrabold">{y.hours === 1 ? 'hora' : 'horas'}</span>
+                </div>
+                {y.hours >= 2 && (
+                  <p className="text-[17px] leading-6 font-semibold">
+                    Es como ver <b className="font-extrabold">{Math.round(y.hours / 2)} películas</b> seguidas.
+                  </p>
+                )}
+              </div>
+              {y.hours >= 2 && (
+                <div aria-hidden="true" className="grid grid-cols-8 gap-y-2 px-1">
+                  {Array.from({ length: Math.min(48, Math.round(y.hours / 2)) }, (_, i) => (
+                    <span key={i} className="flex justify-center">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" />
+                      </svg>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    [String(y.workouts), y.workouts === 1 ? 'entreno' : 'entrenos'],
+                    [`${y.avgMinutes} min`, 'de media'],
+                    [d.favoriteHour !== null ? `${String(d.favoriteHour).padStart(2, '0')}:00` : '—', 'tu hora'],
+                  ] as [string, string][]
+                ).map(([v, l]) => (
+                  <div key={l} className="p-3 rounded-[14px]" style={{ background: 'rgba(11,11,12,0.1)' }}>
+                    <span className="block font-mono text-[26px] leading-7 font-extrabold">{v}</span>
+                    <span className="block text-xs font-semibold text-[#3A2A08]">{l}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {cur === 'pct' && y && y.percentiles.length > 0 && (() => {
+            const [top, ...rest] = [...y.percentiles].sort((a, b) => b.pct - a.pct);
+            const W = 300;
+            const H = 110;
+            const pts = Array.from({ length: 61 }, (_, i) => {
+              const x = i / 60;
+              return [x * W, H - 6 - Math.exp(-((x - 0.5) ** 2) / (2 * 0.16 ** 2)) * (H - 18)] as const;
+            });
+            const mx = (top.pct / 100) * W;
+            const near = pts.reduce((b, p) => (Math.abs(p[0] - mx) < Math.abs(b[0] - mx) ? p : b));
+            const area = `M0,${H} ${pts.filter((p) => p[0] <= mx).map((p) => `L${p[0]},${p[1]}`).join(' ')} L${mx},${near[1]} L${mx},${H} Z`;
+            return (
+              <>
+                <div className="px-1 space-y-0.5">
+                  <Kicker>{top.name}</Kicker>
+                  <h1 className="text-[28px] leading-[34px] font-extrabold tracking-tight">Levantas más que el</h1>
+                  <span className="block font-mono text-[140px] leading-[128px] font-extrabold text-amber-400 tracking-tight">{top.pct} %</span>
+                  <p className="text-[15px] leading-[22px] text-neutral-300">
+                    de {profile.gender === 'female' ? 'las mujeres' : 'los hombres'} de tu peso que entrenan.{' '}
+                    {top.pct >= 50 && <b className="text-white">Solo {100 - top.pct} de cada 100 te superan.</b>}
+                  </p>
+                </div>
+                <figure className="px-4">
+                  <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Curva de la población con tu marca en el ${top.pct} %`}>
+                    <path d={area} fill="#F5A524" fillOpacity="0.25" />
+                    <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="#4A4A52" strokeWidth="2" />
+                    <line x1={mx} y1={near[1]} x2={mx} y2={H} stroke="#F5A524" strokeWidth="2.5" />
+                    <circle cx={mx} cy={near[1]} r="6" fill="#F5A524" stroke="#0B0B0C" strokeWidth="2" />
+                  </svg>
+                  <figcaption className="flex justify-between mt-1 text-[11px] text-neutral-500">
+                    <span>Menos fuerza</span>
+                    <span className="text-amber-400 font-bold">Tú</span>
+                    <span>Más fuerza</span>
+                  </figcaption>
+                </figure>
+                {rest.length > 0 && (
+                  <section aria-label="Otros básicos" className="bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                    {rest.map((r) => (
+                      <div key={r.name} className="grid grid-cols-[minmax(0,1fr)_120px_48px] items-center gap-2.5 px-4 py-3">
+                        <span className="text-[15px] font-semibold">{r.name}</span>
+                        <span className="h-2 rounded bg-neutral-800 overflow-hidden">
+                          <span className="block h-2 rounded bg-amber-400" style={{ width: `${r.pct}%` }} />
+                        </span>
+                        <span className="text-right font-mono text-lg font-bold">{r.pct} %</span>
+                      </div>
+                    ))}
+                  </section>
+                )}
+                <p className="px-1 text-[11px] leading-4 text-neutral-500">Estimación con tablas de fuerza según tu peso corporal y sexo, como en los rangos.</p>
+              </>
+            );
+          })()}
+
+          {cur === 'evo' && y && y.evolution.length > 0 && (() => {
+            const max = Math.max(...y.evolution.map((e) => Math.max(e.from, e.to)));
+            const gain = y.evolution.reduce((t, e) => t + (e.to - e.from), 0);
+            const base = y.evolution.reduce((t, e) => t + e.from, 0);
+            return (
+              <>
+                <div className="px-1 space-y-1">
+                  <Kicker>Tu evolución</Kicker>
+                  <h1 className="text-[30px] leading-9 font-extrabold tracking-tight">Del principio al final del año</h1>
+                  <p className="text-[15px] leading-[22px] text-neutral-300">El peso máximo de tus básicos en tu primer mes y en el último.</p>
+                </div>
+                <section aria-label="Evolución de los básicos" className="bg-neutral-900 rounded-[20px] divide-y divide-neutral-800">
+                  {y.evolution.map((e) => {
+                    const diff = Math.round((e.to - e.from) * 10) / 10;
+                    return (
+                      <div key={e.name} className="px-4 py-3.5 space-y-2.5">
+                        <div className="flex items-baseline justify-between">
+                          <span className="text-base font-bold">{e.name}</span>
+                          <span className={`text-sm font-bold ${diff > 0 ? 'text-[#3FB68B]' : diff < 0 ? 'text-[#F27A73]' : 'text-neutral-400'}`}>
+                            {diff > 0 ? '+' : ''}
+                            {fmtDec(diff)} kg{e.from > 0 && diff !== 0 ? ` · ${diff > 0 ? '+' : ''}${Math.round((diff / e.from) * 100)} %` : ''}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[52px_minmax(0,1fr)_56px] items-center gap-x-2 gap-y-1.5">
+                          <span className="text-xs text-neutral-500">Antes</span>
+                          <span className="h-2.5 rounded bg-neutral-800 overflow-hidden">
+                            <span className="block h-2.5 rounded bg-neutral-600" style={{ width: `${(e.from / max) * 100}%` }} />
+                          </span>
+                          <span className="text-right font-mono text-lg font-bold text-neutral-400">{fmtDec(e.from)} kg</span>
+                          <span className="text-xs font-semibold">Ahora</span>
+                          <span className="h-2.5 rounded bg-neutral-800 overflow-hidden">
+                            <span className="block h-2.5 rounded bg-amber-400" style={{ width: `${(e.to / max) * 100}%` }} />
+                          </span>
+                          <span className="text-right font-mono text-lg font-bold text-amber-400">{fmtDec(e.to)} kg</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
+                {gain > 0 && base > 0 && (
+                  <div className="px-4 py-3.5 bg-neutral-900 rounded-2xl flex items-center gap-3">
+                    <span className="font-mono text-[32px] leading-8 font-extrabold text-amber-400">+{fmtDec(gain)} kg</span>
+                    <span className="text-sm leading-5 text-neutral-300">
+                      {y.evolution.length > 1 ? `entre los ${y.evolution.length}. ` : ''}
+                      <b className="text-white">Eres un {Math.round((gain / base) * 100)} % más fuerte.</b>
+                    </span>
+                  </div>
+                )}
+              </>
+            );
+          })()}
+
+          {cur === 'title' && y && (
+            <>
+              <div className="flex flex-col items-center gap-1.5 text-center px-2">
+                <Kicker>Tu título del año</Kicker>
+                <MascotArt stage={d.stageEnd} size={120} />
+                <h1 className="font-mono text-[54px] leading-[54px] font-extrabold uppercase tracking-tight">{y.title.name}</h1>
+                <p className="mt-1.5 text-xl leading-7 font-semibold">«{y.title.phrase}»</p>
+              </div>
+              <ul className="px-4 py-1 bg-neutral-900 rounded-2xl divide-y divide-neutral-800">
+                {y.title.reasons.map(([v, l]) => (
+                  <li key={l} className="flex items-center gap-2.5 py-2.5">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3FB68B" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 12.5l4.5 4.5L19 7.5" />
+                    </svg>
+                    <span className="text-[15px] text-neutral-300">
+                      <b className="font-mono text-xl text-white">{v}</b> {l}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-center text-[17px] font-bold text-amber-400">{period.year + 1} no sabe lo que le espera.</p>
+            </>
+          )}
+
+          {cur === 'share' && (
             <>
               <h1 className="px-1 text-[26px] leading-8 font-extrabold tracking-tight">
                 {isYear ? `Tu ${period.year}` : `Tu ${label}`}, en una imagen
@@ -376,7 +614,7 @@ export const WrappedModal: React.FC<{ period: WrappedPeriod; onClose: () => void
           )}
         </div>
 
-        {slide === SLIDES - 1 ? (
+        {cur === 'share' ? (
           <div className="pt-4 space-y-2.5">
             {msg && <p className="text-center text-[13px] text-neutral-400">{msg}</p>}
             <button

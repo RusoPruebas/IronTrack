@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { BookOpen, Layers, Bell, LayoutGrid, Download, Smartphone, Share, PlusSquare, Cloud, ChevronRight, Sparkles, SlidersHorizontal, Gift } from 'lucide-react';
+import { BookOpen, Layers, Bell, LayoutGrid, Download, Smartphone, Share, PlusSquare, Cloud, ChevronRight, Sparkles, SlidersHorizontal, Gift, MapPin, Scale } from 'lucide-react';
 import { ReviewExportModal } from './ReviewExportModal';
 import { IncrementsSheet } from './IncrementsSheet';
+import { GymSheet } from '../Gyms/GymSheet';
+import { BodyLogModal } from '../Body/BodyLogModal';
 import { WrappedModal } from '../Wrapped/WrappedModal';
 import { availableWrapped, MONTHS, WrappedPeriod } from '../../utils/wrapped';
 import { MascotArt } from '../Mascot/Mascot';
@@ -94,6 +96,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
   const [showInstall, setShowInstall] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [showInc, setShowInc] = useState(false);
+  const [showGyms, setShowGyms] = useState(false);
+  const [showBody, setShowBody] = useState(false);
+  const [gymLabel, setGymLabel] = useState(() => storage.getCurrentGym()?.name || 'Uno solo');
   const [showWrappedList, setShowWrappedList] = useState(false);
   const [wrapped, setWrapped] = useState<WrappedPeriod | null>(null);
   const me = useMe();
@@ -127,6 +132,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
           <MenuRow icon={ic(<BookOpen className="w-[18px] h-[18px]" />)} label="Ejercicios" value="Catálogo y vídeos" chevron onClick={onOpenExercises} />
           <MenuRow icon={ic(<Layers className="w-[18px] h-[18px]" />)} label="Herramientas" value="Discos, 1RM" chevron onClick={onOpenTools} />
           <MenuRow icon={ic(<Sparkles className="w-[18px] h-[18px]" />)} label="Compartir para revisar" value="IA o entrenador" chevron onClick={() => setShowReview(true)} />
+          <MenuRow icon={ic(<MapPin className="w-[18px] h-[18px]" />)} label="Gimnasios" value={gymLabel} chevron onClick={() => setShowGyms(true)} />
+          <MenuRow icon={ic(<Scale className="w-[18px] h-[18px]" />)} label="Peso y medidas" value="Tu evolución" chevron onClick={() => setShowBody(true)} />
           <MenuRow icon={ic(<Gift className="w-[18px] h-[18px]" />)} label="Tus resúmenes" value="Mes y año" chevron onClick={() => setShowWrappedList(true)} />
           <MenuRow icon={ic(<SlidersHorizontal className="w-[18px] h-[18px]" />)} label="Saltos de peso" value="De tu gimnasio" chevron onClick={() => setShowInc(true)} />
         </ListGroup>
@@ -147,6 +154,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
 
       <InstallGuide open={showInstall} onClose={() => setShowInstall(false)} />
       <IncrementsSheet open={showInc} onClose={() => setShowInc(false)} />
+      <GymSheet open={showGyms} onClose={() => setShowGyms(false)} onChanged={() => setGymLabel(storage.getCurrentGym()?.name || 'Uno solo')} />
+      {showBody && <BodyLogModal onClose={() => setShowBody(false)} />}
       <WrappedList
         open={showWrappedList}
         onClose={() => setShowWrappedList(false)}

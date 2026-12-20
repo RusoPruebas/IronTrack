@@ -151,6 +151,11 @@ export class FriendsError extends Error {}
 type Listener = (me: Me | null) => void;
 const listeners = new Set<Listener>();
 
+/** Tu usuario guardado en este móvil (sin pedir nada al servidor) */
+export function readMe() {
+  return readAccount()?.user || null;
+}
+
 function readAccount(): StoredAccount | null {
   try {
     const raw = localStorage.getItem(ACCOUNT_KEY);

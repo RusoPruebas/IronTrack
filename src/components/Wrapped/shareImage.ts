@@ -15,7 +15,7 @@ const COND = "'Barlow Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif
 
 const fit = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
 
-export function buildShareSvg(d: WrappedData, name: string): string {
+export function buildShareSvg(d: WrappedData, name: string, yearTitle?: string): string {
   const W = 1080;
   const H = 1350;
   const P = 64;
@@ -60,7 +60,7 @@ ${
 <text x="${P}" y="${P + 215}" font-family="${SANS}" font-size="40" font-weight="600" fill="#3A2A08">Mancuerna ${esc(stageName(d.stageEnd))}</text>
 <rect x="${W - P - 220}" y="${P}" width="220" height="220" rx="52" fill="#0B0B0C"/>
 ${mascot}
-<text x="${P}" y="${gridY - 50}" font-family="${SANS}" font-size="44" font-weight="700" fill="#0B0B0C">${d.period.kind === 'year' ? 'Mi año en el gimnasio' : 'Mi mes en el gimnasio'}</text>
+<text x="${P}" y="${gridY - 50}" font-family="${SANS}" font-size="44" font-weight="700" fill="#0B0B0C">${d.period.kind === 'year' ? (yearTitle ? esc(`Mi título del año: ${yearTitle}`) : 'Mi año en el gimnasio') : 'Mi mes en el gimnasio'}</text>
 ${cells}
 ${star}
 </svg>`;

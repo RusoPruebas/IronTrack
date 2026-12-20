@@ -33,6 +33,7 @@ import { sound } from '../../utils/sound';
 import { widgetBridge } from '../../utils/widgetBridge';
 import { competitionService } from '../../utils/competitionService';
 import { ExercisePickerModal } from './ExercisePickerModal';
+import { alternativesFor } from '../../utils/alternatives';
 import { PlateCalculatorModal } from './PlateCalculatorModal';
 import { RestTimerPill } from './RestTimerPill';
 import { WorkoutCompleteModal } from './WorkoutCompleteModal';
@@ -40,7 +41,7 @@ import { ExerciseVideoModal } from '../Exercises/ExerciseVideoModal';
 import { NumericInput } from '../common/NumericInput';
 import { notificationService } from '../../utils/notificationService';
 import { CablePicker } from '../common/CablePicker';
-import { buildFreshExercise, cableFilterFor } from '../../utils/workoutBuilder';
+import { warmupFor, buildFreshExercise, cableFilterFor } from '../../utils/workoutBuilder';
 import { cleanSupersets, isLinkedWithNext, supersetLabels, toggleLinkWithNext } from '../../utils/supersets';
 import { weightIncrement } from '../../utils/progression';
 import { Link2, Link2Off } from 'lucide-react';
@@ -50,6 +51,16 @@ import { moveItem, useDragReorder } from '../../utils/useDragReorder';
 import { haptics } from '../../utils/haptics';
 import { MUSCLE_LABELS } from '../../utils/stats';
 import { formatRepRange, getProgressionSuggestion, ProgressionSuggestion } from '../../utils/progression';
+
+const EQUIPMENT_LABEL: Record<string, string> = {
+  barra: 'Barra',
+  mancuernas: 'Mancuernas',
+  maquina: 'Máquina',
+  polea: 'Polea',
+  smith: 'Multipower',
+  kettlebell: 'Kettlebell',
+  peso_corporal: 'Peso corporal',
+};
 
 /** Colores de cada tipo de sugerencia: verde subir, azul descarga, naranja bajar o volver */
 const SUG_TONE: Record<ProgressionSuggestion['kind'], { bg: string; icon: string; title: string; text: string }> = {
@@ -189,7 +200,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         sessions,
         repsMin: e.repsMin,
         repsMax: e.repsMax,
-        increments: storage.getSettings().increments,
+        increments: storage.getIncrements(),
       });
     });
     return map;
@@ -205,6 +216,14 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
   const [setSheet, setSetSheet] = useState<{ exId: string; setId: string } | null>(null);
   const [reorderOpen, setReorderOpen] = useState(false);
   const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [altFor, setAltFor] = useState<string | null>(null);
+  const [warmDismissed, setWarmDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('irontrack_warmup_skip') === workout?.id;
+    } catch {
+      return false;
+    }
+  });
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [restFor, setRestFor] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ exId: string; set: WorkoutSet; index: number; key: number } | null>(null);
@@ -257,17 +276,18 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
         const sets = e.sets.map((s, idx) => {
           const p = prevSets[idx] || (prevSets.length > 0 ? prevSets[prevSets.length - 1] : null);
           if (s.completed) return { ...s, previousWeight: p?.weight, previousReps: p?.reps };
-          // Si el peso era el que venía de la otra polea (no lo habías tocado), lo cambiamos
-          const untouched = s.previousWeight !== undefined && s.weight === s.previousWeight;
+          // Si el peso era el que venía de la otra polea (no lo habías tocado), lo cambiamos.
+          // Si esta polea no tiene historial, se queda vacío en vez de arrastrar el de la otra.
+          const untouched = (s.previousWeight !== undefined && s.weight === s.previousWeight) || s.weight === 0;
           return {
             ...s,
-            weight: untouched || s.weight === 0 ? p?.weight ?? s.weight : s.weight,
+            weight: untouched ? p?.weight ?? 0 : s.weight,
             reps: untouched && p ? p.reps : s.reps,
             previousWeight: p?.weight,
             previousReps: p?.reps,
           };
         });
-        return { ...e, cableId, sets };
+        return { ...e, cableId, sets, refGym: undefined };
       }),
     };
     setAppliedSuggestions((prev) => ({ ...prev, [exId]: false }));
@@ -311,7 +331,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
     const ex = workout.exercises.find((e) => e.id === exId);
     if (!ex) return;
     const last = ex.sets[ex.sets.length - 1];
-    const step = weightIncrement(ex.exercise.equipment, last?.weight || 0, storage.getSettings().increments);
+    const step = weightIncrement(ex.exercise.equipment, last?.weight || 0, storage.getIncrements());
     const dropped = last && last.weight > 0 ? Math.max(0, Math.round((last.weight * 0.8) / step) * step) : 0;
     const newSet: WorkoutSet = {
       id: `s_${Date.now()}_d${ex.sets.length + 1}`,
@@ -539,6 +559,7 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
       personalRecords: brokenPRs,
       notes: workout.notes,
       routineSourceId: workout.routineSourceId,
+      ...(workout.gymId || storage.getCurrentGymId() ? { gymId: workout.gymId || storage.getCurrentGymId()! } : {}),
     };
 
     // Quitar temporizador de descanso pendiente
@@ -647,14 +668,60 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
 
   // Cambiar un ejercicio por otro (mismo hueco, misma superserie)
   const handleSwapExercise = (exId: string, exercise: Exercise) => {
+    const list: WorkoutExercise[] = [];
+    workout.exercises.forEach((e) => {
+      if (e.id !== exId) return list.push(e);
+      const fresh = buildFreshExercise(exercise);
+      const done = e.sets.filter((st) => st.completed);
+      const left = e.sets.length - done.length;
+      if (done.length > 0) {
+        // Lo ya hecho se queda con el ejercicio de antes; el nuevo, con las series que faltaban
+        list.push({ ...e, sets: done });
+        if (left > 0) list.push({ ...fresh, sets: fresh.sets.slice(0, left).concat(fresh.sets.length < left ? Array.from({ length: left - fresh.sets.length }, (_, i) => ({ ...fresh.sets[fresh.sets.length - 1], id: `${fresh.sets[0].id}_x${i}` })) : []), supersetId: e.supersetId, restSeconds: e.restSeconds ?? fresh.restSeconds });
+      } else {
+        list.push({ ...fresh, id: e.id, supersetId: e.supersetId, restSeconds: e.restSeconds ?? fresh.restSeconds });
+      }
+    });
+    updateWorkout({ ...workout, exercises: list });
+  };
+
+  // Calentamiento sugerido: el primer ejercicio con peso de verdad, si no lleva calentamiento y aún no has empezado
+  const WARM_MIN: Record<string, number> = { barra: 40, smith: 40, maquina: 40, mancuernas: 16 };
+  const warmTarget = (() => {
+    if (warmDismissed || workout.exercises.some((e) => e.sets.some((st) => st.completed))) return null;
+    for (const e of workout.exercises) {
+      const min = WARM_MIN[e.exercise.equipment];
+      if (!min) continue;
+      if (e.sets.some((st) => st.type === 'calentamiento')) return null;
+      const work = Math.max(0, ...e.sets.map((st) => st.weight || 0));
+      if (work < min) continue;
+      const sets = warmupFor(e.exercise, work);
+      return sets.length ? { ex: e, sets } : null;
+    }
+    return null;
+  })();
+  const dismissWarm = () => {
+    setWarmDismissed(true);
+    try {
+      localStorage.setItem('irontrack_warmup_skip', workout.id);
+    } catch {
+      /* nada */
+    }
+  };
+  const addWarmup = () => {
+    if (!warmTarget) return;
+    const extra: WorkoutSet[] = warmTarget.sets.map((w, i) => ({
+      id: `s_warm_${Date.now().toString(36)}_${i}`,
+      type: 'calentamiento',
+      weight: w.weight,
+      reps: w.reps,
+      completed: false,
+    }));
     updateWorkout({
       ...workout,
-      exercises: workout.exercises.map((e) => {
-        if (e.id !== exId) return e;
-        const fresh = buildFreshExercise(exercise);
-        return { ...fresh, id: e.id, supersetId: e.supersetId, restSeconds: e.restSeconds ?? fresh.restSeconds };
-      }),
+      exercises: workout.exercises.map((e) => (e.id === warmTarget.ex.id ? { ...e, sets: [...extra, ...e.sets] } : e)),
     });
+    haptics.success();
   };
 
   const menuEx = workout.exercises.find((e) => e.id === menuFor) || null;
@@ -797,6 +864,12 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                     </button>
                   </div>
 
+                  {exItem.refGym && !exItem.sets.some((st) => st.completed) && (
+                    <p className="pl-1 text-xs leading-[18px] text-[#E8C47A]">
+                      Primera vez aquí: pesos de <b>{exItem.refGym}</b> como referencia. Ajústalos a estas máquinas.
+                    </p>
+                  )}
+
                   {/* Polea y descanso */}
                   <div className="flex flex-wrap items-center gap-1.5 pl-1">
                     {exItem.exercise.equipment === 'polea' && (
@@ -816,6 +889,22 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
                       {linkedNext ? 'Sin descanso' : fmtRest(exItem.restSeconds)}
                     </button>
                   </div>
+
+                  {warmTarget?.ex.id === exItem.id && (
+                    <div className="px-3 py-2.5 rounded-xl bg-[#2A1F0A] space-y-2">
+                      <p className="text-[13px] leading-[18px] text-[#FFD58F]">
+                        <b>¿Calientas antes?</b> {warmTarget.sets.map((w) => `${String(w.weight).replace('.', ',')} × ${w.reps}`).join(' · ')}
+                      </p>
+                      <div className="flex gap-2">
+                        <button onClick={addWarmup} className="h-8 px-3 rounded-lg bg-amber-400 text-neutral-950 text-xs font-bold">
+                          Añadir {warmTarget.sets.length === 1 ? 'serie' : `${warmTarget.sets.length} series`}
+                        </button>
+                        <button onClick={dismissWarm} className="h-8 px-3 rounded-lg text-[#D9B97A] text-xs font-semibold">
+                          No, gracias
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Sugerencia: se aplica tocándola */}
                   {sug && !allDone && (() => {
@@ -1092,9 +1181,9 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
               )}
               <MenuRow
                 icon={<Replace className="w-5 h-5" />}
-                label="Cambiar ejercicio"
+                label="Cambiar por otro"
                 onClick={() => {
-                  setSwapFor(menuEx.id);
+                  setAltFor(menuEx.id);
                   setMenuFor(null);
                 }}
               />
@@ -1282,6 +1371,67 @@ export const ActiveWorkoutModal: React.FC<ActiveWorkoutModalProps> = ({
           Listo
         </button>
       </Sheet>
+
+      {/* Cambiar por otro (máquina ocupada) */}
+      {(() => {
+        const altEx = workout.exercises.find((e) => e.id === altFor);
+        const alts = altEx
+          ? alternativesFor(
+              altEx.exercise,
+              storage.getExercises(),
+              storage.getWorkoutHistory(),
+              workout.exercises.map((e) => e.exerciseId)
+            )
+          : [];
+        return (
+          <Sheet open={!!altEx} onClose={() => setAltFor(null)} title="Cambiar por otro" subtitle={altEx ? `Para ${altEx.exercise.name.toLowerCase()} si está ocupado` : ''}>
+            <div className="space-y-3">
+              {alts.length > 0 ? (
+                <div className="bg-neutral-800/50 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
+                  {alts.map((o) => {
+                    const prev = storage.getPreviousSetsForExercise(o.id);
+                    const top = prev.length ? prev.reduce((m, x) => (x.weight > m.weight ? x : m)) : null;
+                    return (
+                      <button
+                        key={o.id}
+                        onClick={() => {
+                          handleSwapExercise(altEx!.id, o);
+                          setAltFor(null);
+                          haptics.tap();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-neutral-800"
+                      >
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[15px] font-semibold text-white truncate">{o.name}</span>
+                          <span className="block text-xs text-neutral-400">
+                            {EQUIPMENT_LABEL[o.equipment] || o.equipment}
+                            {top ? ` · última vez ${top.weight > 0 ? `${String(top.weight).replace('.', ',')} kg × ${top.reps}` : `${top.reps} reps`}` : ' · nuevo para ti'}
+                          </span>
+                        </span>
+                        <Replace className="w-4 h-4 text-neutral-500 shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm text-neutral-400">No hay otros ejercicios de este músculo en tu lista.</p>
+              )}
+              <button
+                onClick={() => {
+                  setSwapFor(altFor);
+                  setAltFor(null);
+                }}
+                className="w-full h-12 rounded-[14px] bg-neutral-800 text-white text-[15px] font-semibold"
+              >
+                Buscar otro ejercicio
+              </button>
+              {altEx?.sets.some((st) => st.completed) && (
+                <p className="text-xs leading-[18px] text-neutral-500">Las series que ya has hecho se quedan guardadas con el ejercicio de antes.</p>
+              )}
+            </div>
+          </Sheet>
+        );
+      })()}
 
       {/* Nota de hoy */}
       <Sheet open={!!noteEx} onClose={() => setNoteFor(null)} title="Nota de hoy" subtitle={noteEx?.exercise.name}>

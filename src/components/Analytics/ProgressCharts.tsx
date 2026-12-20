@@ -10,6 +10,8 @@ import {
   inRange,
   weeklyVolume,
   exerciseSeries,
+  exerciseContexts,
+  contextLabel,
   trackedExercises,
   weeklySetsByMuscle,
   prTimeline,
@@ -151,9 +153,12 @@ export const ProgressCharts: React.FC<{ history: CompletedWorkout[] }> = ({ hist
   const rangeHistory = useMemo(() => inRange(history, from), [history, from]);
 
   const weeks = useMemo(() => weeklyVolume(history, from), [history, from]);
+  const contexts = useMemo(() => (chosenExercise ? exerciseContexts(history, chosenExercise.id) : []), [history, chosenExercise]);
+  const [ctxPick, setCtxPick] = useState<{ ex: string; ctx: string | null } | null>(null);
+  const activeCtx = contexts.length === 0 ? null : ctxPick && ctxPick.ex === chosenExercise?.id ? ctxPick.ctx : contexts[0];
   const series = useMemo(
-    () => (chosenExercise ? exerciseSeries(history, chosenExercise.id, from) : []),
-    [history, chosenExercise, from]
+    () => (chosenExercise ? exerciseSeries(history, chosenExercise.id, from, activeCtx) : []),
+    [history, chosenExercise, from, activeCtx]
   );
   const muscles = useMemo(() => weeklySetsByMuscle(history, from), [history, from]);
   const prs = useMemo(() => prTimeline(history), [history]);
@@ -266,6 +271,21 @@ export const ProgressCharts: React.FC<{ history: CompletedWorkout[] }> = ({ hist
                 </option>
               ))}
             </select>
+
+            {contexts.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1" aria-label="Polea o gimnasio">
+                {[...contexts, null].map((k) => (
+                  <button
+                    key={k ?? 'all'}
+                    onClick={() => setCtxPick({ ex: chosenExercise!.id, ctx: k })}
+                    aria-pressed={activeCtx === k}
+                    className={`shrink-0 h-8 px-3 rounded-full text-[13px] font-semibold ${activeCtx === k ? 'bg-white text-neutral-950' : 'bg-neutral-800 text-neutral-300'}`}
+                  >
+                    {k === null ? 'Todas mezcladas' : contextLabel(k)}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="flex items-center gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
               {(Object.keys(metricLabel) as ExerciseMetric[]).map((m) => (

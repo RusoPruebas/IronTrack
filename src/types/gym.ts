@@ -94,6 +94,8 @@ export interface WorkoutExercise {
   notes?: string;
   routineNotes?: string; // Notas fijas que vienen de la rutina
   lastNote?: string; // Nota de hoy de la última vez que hiciste el ejercicio (pista)
+  /** Primera vez en este gimnasio: nombre del gimnasio del que vienen los pesos de referencia */
+  refGym?: string;
   restSeconds?: number;
   repsMin?: number; // Rango objetivo (ej. 8–12)
   repsMax?: number;
@@ -105,6 +107,25 @@ export interface WorkoutExercise {
 export interface CableMachine {
   id: string;
   name: string;
+  /** Gimnasio al que pertenece (si falta, el primero) */
+  gymId?: string;
+}
+
+export interface Gym {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+/** Registro de peso corporal y medidas (cm) */
+export interface BodyEntry {
+  id: string;
+  date: number;
+  weight?: number;
+  waist?: number;
+  chest?: number;
+  arm?: number;
+  thigh?: number;
 }
 
 export interface ActiveWorkout {
@@ -115,6 +136,8 @@ export interface ActiveWorkout {
   exercises: WorkoutExercise[];
   notes?: string;
   routineSourceId?: string;
+  /** Gimnasio donde se hace (si falta, el primero) */
+  gymId?: string;
 }
 
 export interface CompletedWorkout {
@@ -134,6 +157,7 @@ export interface CompletedWorkout {
   }[];
   notes?: string;
   routineSourceId?: string;
+  gymId?: string;
 }
 
 export interface RoutineTemplate {
